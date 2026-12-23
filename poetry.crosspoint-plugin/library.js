@@ -7,7 +7,8 @@
 //                         each book had a bookmark when last read
 //   Favorite Poems.epub   all favorites, rebuilt when they change
 //   Random Poems.epub     replaced by each refresh
-//   random-source.json    the poems of the EPUB to draw from, if one was chosen
+//   random-source.json    the poems of the EPUB to draw from, if one was chosen when
+//                         the plugin (before 1.8) could still do that
 (function (root) {
   'use strict';
   const FOLDER = '/Poetry';
@@ -234,11 +235,7 @@
       sync: () => run(),
       setFavorite: (poem, on) => run(async () => { setFavorite(poem, on); await save(); }),
       refresh: (options) => run(() => refresh(options)),
-      chooseSource: (title, poems) => run(async () => {
-        if (poems) await put(SOURCE, JSON.stringify({ title, poems }), true);
-        lib.source = title;
-        await save();
-      }),
+      dropSource: () => run(async () => { lib.source = ''; await save(); }),
       // Saves a book; ask() decides about replacing one of the same name.
       saveBook: (name, bytes, ask) => run(async () => {
         if (name === FAVORITES || name === RANDOM) throw new Error('this name is taken by the plugin, choose another title');

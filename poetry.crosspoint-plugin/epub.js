@@ -1,4 +1,4 @@
-// Sets poems as an EPUB for CrossPoint's reader.
+// Sets poems as an EPUB for CrossPoint's reader. The web page in /formatter uses this file too.
 (function (root) {
   'use strict';
 
@@ -16,11 +16,17 @@
     const em = (i + 2) * 0.25, margin = Math.min(em, 2);
     return `p.i${i + 2} { margin-left: ${margin}em;${em > margin ? ` padding-left: ${HANG + em - margin}em;` : ''} }\n`;
   }).join('');
-  const CSS = `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; }
+  // What can be chosen about the poems:
+  //   size     of the verse, in em
+  //   stanzas  space below each stanza, in em
+  //   indents  whether to keep those of the poems
+  //   poets    whether each poem names its poet
+  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true };
+  const styleSheet = ({ size, stanzas }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
-p.line { font-size: 0.88em; }
-p.end { margin-bottom: 0.3em; }
+p.line { font-size: ${size}em; }
+p.end { margin-bottom: ${stanzas}em; }
 p.part { font-variant: small-caps; margin: 0.3em 0 0.1em 0; }
 h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; }
 h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; }
@@ -61,15 +67,15 @@ ${indentCss}`;
   };
   const isPart = (l) => /^(?:[IVXLC]+|\d{1,3})\.?$/.test(l.text);
 
-  function poemBody(poem) {
+  function poemBody(poem, { indents, poets }) {
     let html = `<h1>${escapeXml(tidy(poem.title))}</h1>\n`;
-    if (tidy(poem.author)) html += `<p class="poet">${escapeXml(tidy(poem.author))}</p>\n`;
+    if (poets && tidy(poem.author)) html += `<p class="poet">${escapeXml(tidy(poem.author))}</p>\n`;
     for (let s of stanzas(poem.lines)) {
       if (isPart(s[0])) {   // a section number, on its own or on top of its stanza
         html += `<p class="part">${escapeXml(s[0].text)}</p>\n`;
         s = s.slice(1);
       }
-      if (s.length) html += `<div class="stanza">\n${s.map(verseLine).join('')}</div>\n`;
+      if (s.length) html += `<div class="stanza">\n${s.map(l => (indents ? l : { ...l, indent: 0 })).map(verseLine).join('')}</div>\n`;
     }
     return html;
   }
@@ -123,19 +129,44 @@ ${body}</body>
     return out;
   }
 
+  // {name: () => Promise<Uint8Array>} of a zip.
+  function unzip(buffer) {
+    const v = new DataView(buffer), names = new TextDecoder(), files = new Map();
+    let end = v.byteLength - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('not an EPUB file');
+    let at = v.getUint32(end + 16, true);
+    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+      if (v.getUint32(at, true) !== 0x02014b50) throw new Error('damaged EPUB file');
+      const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), local = v.getUint32(at + 42, true);
+      const nameLength = v.getUint16(at + 28, true);
+      files.set(names.decode(new Uint8Array(buffer, at + 46, nameLength)), async () => {
+        const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+        const data = new Uint8Array(buffer, start, size);
+        if (method === 0) return data;
+        if (method !== 8) throw new Error('unknown compression in the EPUB');
+        const out = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new Uint8Array(await new Response(out).arrayBuffer());
+      });
+      at += 46 + nameLength + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+    }
+    return files;
+  }
+
   // ---- the book ---------------------------------------------------------------
 
-  // {title, poems: [{title, author, lines}]} to {bytes, docs}: an EPUB 3 (with an
-  // NCX) and its spine, as [{file, size, poem}] where poem is an
-  // index of poems. lines is an array of lines or one string.
-  function typeset({ title, poems, end = '' }) {
+  // {title, poems: [{title, author, lines}]} to {bytes, docs, cover}: an EPUB 3 (with an
+  // NCX), its spine, as [{file, size, poem}] where poem is an index of poems, and
+  // its cover, a PNG. lines is an array of lines or one string; options are as in DEFAULTS.
+  function typeset({ title, poems, end = '', options }) {
+    const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
     const now = new Date();
     const name = tidy(title) || 'Poems';
     const poets = [...new Set(poems.map(p => tidy(p.author)).filter(Boolean))];
     const creator = poets.length === 1 ? poets[0] : 'Various poets';
     const author = poets.length === 1 && !name.includes(creator) ? creator : '';   // on the cover
-    const chapters = poems.map((p, i) => ({ file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', body: poemBody({ ...p, title: tidy(p.title) || 'Untitled' }), poem: i }));
+    const chapters = poems.map((p, i) => ({ file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', body: poemBody({ ...p, title: tidy(p.title) || 'Untitled' }, chosen), poem: i }));
     const docs = [];
     if (poems.length > 1) {   // a single poem opens on the poem itself
       const cover = `<h1 class="book">${escapeXml(name)}</h1>\n<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
@@ -179,18 +210,25 @@ ${docs.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><text>
 </ncx>
 `;
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body)]);
+    const cover = root.poetryCover({ title: name, author, seed: hash, date: now }, crc32);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
       ['META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
       ['OEBPS/content.opf', opf],
       ['OEBPS/nav.xhtml', nav],
       ['OEBPS/toc.ncx', ncx],
-      ['OEBPS/style.css', CSS],
-      ['OEBPS/cover.png', root.poetryCover({ title: name, author, seed: hash, date: now }, crc32)],
+      ['OEBPS/style.css', styleSheet(chosen)],
+      ['OEBPS/cover.png', cover],
       ...files,
     ]);
     const size = (text) => new TextEncoder().encode(text).length;
-    return { bytes, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
+    return { bytes, cover, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
+  }
+
+  // How typeset would set one poem, as {css, html}.
+  function preview(poem, options) {
+    const chosen = { ...DEFAULTS, ...options };
+    return { css: styleSheet(chosen), html: poemBody({ ...poem, title: tidy(poem.title) || 'Untitled' }, chosen) };
   }
 
   // A file name FAT and the reader accept, within its 100-byte limit.
@@ -200,5 +238,5 @@ ${docs.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><text>
     return (s.replace(/[. ]+$/, '') || 'Poems') + '.epub';
   }
 
-  root.PoetryEpub = { typeset, tidy, stanzas, fileName };
+  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, DEFAULTS };
 })(self);

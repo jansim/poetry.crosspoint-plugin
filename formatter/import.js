@@ -3,32 +3,9 @@
 // where the lines end up rather than from the markup, which differs in every book.
 (function (root) {
   'use strict';
+  const { unzip } = root.PoetryEpub;
 
   // ---- the EPUB's files -----------------------------------------------------------
-
-  // {name: () => Promise<Uint8Array>} of a zip.
-  function unzip(buffer) {
-    const v = new DataView(buffer), names = new TextDecoder(), files = new Map();
-    let end = v.byteLength - 22;
-    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
-    if (end < 0) throw new Error('not an EPUB file');
-    let at = v.getUint32(end + 16, true);
-    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
-      if (v.getUint32(at, true) !== 0x02014b50) throw new Error('damaged EPUB file');
-      const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), local = v.getUint32(at + 42, true);
-      const nameLength = v.getUint16(at + 28, true);
-      files.set(names.decode(new Uint8Array(buffer, at + 46, nameLength)), async () => {
-        const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
-        const data = new Uint8Array(buffer, start, size);
-        if (method === 0) return data;
-        if (method !== 8) throw new Error('unknown compression in the EPUB');
-        const out = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return new Uint8Array(await new Response(out).arrayBuffer());
-      });
-      at += 46 + nameLength + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
-    }
-    return files;
-  }
 
   // A link in the file `from`, as [file, fragment].
   function resolve(from, href) {
@@ -210,7 +187,7 @@
     document.body.appendChild(frame);
     try {
       await ready;
-      if (!frame.contentDocument) throw new Error('this needs the web page of a real reader, as the emulator isolates plugins');
+      if (!frame.contentDocument) throw new Error('this page is in a sandbox, which keeps it from laying out the book: open it in a tab of its own');
       const lines = [];
       for (const [i, name] of book.spine.entries()) {
         onProgress(i + 1, book.spine.length);
@@ -343,9 +320,12 @@
 
   // The poems of an EPUB (an ArrayBuffer). split(mode) divides it again.
   async function readEpub(buffer, onProgress) {
-    const book = await openBook(buffer), lines = await layOut(book, onProgress);
+    const book = await openBook(buffer), found = await layOut(book, onProgress);
+    // the poet's name below each title is not a line of the poem: epub.js adds it again
+    const isPoet = (l) => !!book.author && same(l.text.replace(/^by\s+/i, ''), book.author) && !(l.heading || l.toc || l.hr || l.pageBreak || l.file);
+    const lines = found.filter(l => !isPoet(l));
     return { title: book.title, author: book.author, split: (mode) => split(lines, mode).map(p => ({ ...p, author: book.author })) };
   }
 
-  root.PoetryImport = { readEpub, unzip, MODES };
+  root.PoetryImport = { readEpub, MODES };
 })(self);
