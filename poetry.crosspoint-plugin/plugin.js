@@ -15,11 +15,9 @@ CrossPoint.registerPlugin(async (container, api) => {
       .poetry textarea { min-height: 11em; white-space: pre; overflow-x: auto; }
       .poetry .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
       .poetry .bar > select { flex: 0 1 9em; width: auto; }
-      .poetry .bar > select[data-id="import-mode"] { flex-basis: 17em; }
       .poetry .bar > input { flex: 1 1 12em; width: auto; min-width: 0; }
       .poetry .fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
       .poetry .fields > label { flex: 1 1 10em; margin: 0; }
-      .poetry .fields > label[hidden] { display: none; }
       .poetry .fields input, .poetry .fields select { display: block; margin-top: 4px; }
       .poetry ul, .poetry ol { margin: 0; padding: 0; list-style: none; }
       .poetry .found, .poetry .book { max-height: 20em; overflow-y: auto; }
@@ -36,96 +34,161 @@ CrossPoint.registerPlugin(async (container, api) => {
       .poetry .heart.on { color: var(--accent-color, var(--font-color)); }
       .poetry li.top { align-items: flex-start; }
       .poetry h3 { margin: 24px 0 8px; }
-      .poetry details { margin: 12px 0; }
+      .poetry [hidden] { display: none; }
+      .poetry .tabs { display: flex; flex-wrap: wrap; margin: 12px 0 16px; border-bottom: 1px solid var(--border-color); }
+      .poetry .tabs button { margin: 0 0 -1px; padding: 10px 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--muted-color); font: inherit; font-weight: 600; cursor: pointer; }
+      .poetry .tabs button[aria-selected="true"] { border-bottom-color: var(--accent-color, var(--font-color)); color: var(--font-color); }
+      .poetry .tabs.small button { padding: 6px 8px; font-weight: normal; }
+      .poetry .note { margin-top: 24px; padding: 0 12px 12px; border: 1px solid var(--border-color); border-radius: 6px; }
       .poetry summary { cursor: pointer; }
     </style>
     <div class="poetry">
       <h2>Poetry</h2>
-      <h3>Random poems</h3>
-      <p>Puts a book of random poems on the reader, to read offline. New poems replace the old ones, but your favorites are kept.</p>
-      <form data-id="random-form">
-        <div class="fields">
-          <label>Number of poems<input data-id="count" type="number" min="1" max="100" value="30" required></label>
-          <label>Max. lines per poem<input data-id="length" type="number" min="1" max="1000" value="250" required></label>
-          <label data-id="source-field" hidden>Taken from<select data-id="source"></select></label>
-        </div>
-        <div class="bar"><button class="action-btn" type="submit" data-id="refresh" disabled>Get new poems</button></div>
-      </form>
-      <p class="poetry-msg" data-id="random-status" role="status">Reading your bookmarks…</p>
-      <h3>Favorites</h3>
-      <div class="bar">
-        <select data-id="order" aria-label="Sort by"><option value="new">Newest first</option><option value="author">By poet</option><option value="title">By title</option></select>
-        <input data-id="filter" type="search" placeholder="Filter" aria-label="Filter">
+      <div class="tabs" role="tablist" aria-label="Poetry">
+        <button type="button" role="tab" data-tab="random">Random</button>
+        <button type="button" role="tab" data-tab="favorites">Favorites</button>
+        <button type="button" role="tab" data-tab="make">Make a book</button>
       </div>
-      <p class="poetry-msg" data-id="library-status" role="status"></p>
-      <ul class="found" data-id="library"></ul>
-      <details>
-        <summary>How to favorite while reading</summary>
-        <p>Bookmark a poem to make it a favorite. Remove the bookmark in “Favorite Poems” to drop it. Then come back to this page: it reads the bookmarks.</p>
+
+      <div data-id="random" role="tabpanel" aria-label="Random poems">
+        <p>Puts a book called “Random Poems” on the reader, to read offline. Getting new poems replaces it. Favorites are kept.</p>
+        <form data-id="random-form">
+          <div class="fields">
+            <label>Number of poems<input data-id="count" type="number" min="1" max="100" value="30" required></label>
+            <label>Max. lines per poem<input data-id="length" type="number" min="1" max="1000" value="250" required></label>
+            <label>Taken from<select data-id="source"></select></label>
+          </div>
+          <div class="bar"><button class="action-btn" type="submit" data-id="refresh" disabled>Get new poems</button></div>
+        </form>
+        <div data-id="random-epub" hidden></div>
+        <p class="poetry-msg" data-id="random-status" role="status">Reading your bookmarks…</p>
+      </div>
+
+      <div data-id="favorites" role="tabpanel" aria-label="Favorites" hidden>
+        <p>To make a poem a favorite, bookmark it while reading a book made here. Your favorites are on the reader as “Favorite Poems”.</p>
         <div data-id="hold" hidden>
-          <p>Holding Select can set a bookmark, which is quicker than the menu. This applies to all books.</p>
+          <p>A quicker way to bookmark is to hold Select. This would apply to all books.</p>
           <button class="folder-action-btn" type="button" data-id="hold-fix">Bookmark by holding Select</button>
         </div>
-      </details>
-      <h3>Make a book</h3>
-      <p>Pick poems and save them as a book set for verse. It goes in the /${FOLDER} folder.</p>
-      <form class="bar" data-id="search">
-        <select data-id="field" aria-label="Search in">
-          <option value="author">Poet</option><option value="title">Title</option><option value="lines">Words</option>
-        </select>
-        <input data-id="query" type="search" placeholder="Emily Dickinson" aria-label="Search for" list="poetry-poets">
-        <datalist id="poetry-poets"></datalist>
-        <button class="action-btn" type="submit">Search</button>
-        <button class="folder-action-btn" type="button" data-id="random">Surprise me</button>
-      </form>
-      <p class="poetry-msg" data-id="found-status" role="status"></p>
-      <ul class="found" data-id="found"></ul>
+        <div class="bar" data-id="library-tools" hidden>
+          <select data-id="order" aria-label="Sort by"><option value="new">Newest first</option><option value="author">By poet</option><option value="title">By title</option></select>
+          <input data-id="filter" type="search" placeholder="Find a favorite" aria-label="Find a favorite">
+        </div>
+        <p class="poetry-msg" data-id="library-status" role="status"></p>
+        <ul class="found" data-id="library"></ul>
+      </div>
+
+      <div data-id="make" role="tabpanel" aria-label="Make a book" hidden>
+        <h3>1. Add poems</h3>
+        <div class="tabs small" role="tablist" aria-label="Add poems">
+          <button type="button" role="tab" data-tab="search">Search</button>
+          <button type="button" role="tab" data-tab="make-epub">From an EPUB</button>
+          <button type="button" role="tab" data-tab="own">Type or paste</button>
+        </div>
+        <div data-id="search" role="tabpanel" aria-label="Search">
+          <form class="bar" data-id="search-form">
+            <select data-id="field" aria-label="Search in">
+              <option value="author">Poet</option><option value="title">Title</option><option value="lines">Words</option>
+            </select>
+            <input data-id="query" type="search" placeholder="Emily Dickinson" aria-label="Search for" list="poetry-poets">
+            <datalist id="poetry-poets"></datalist>
+            <button class="action-btn" type="submit">Search</button>
+            <button class="folder-action-btn" type="button" data-id="suggest">Suggest 10</button>
+          </form>
+          <p class="poetry-msg" data-id="found-status" role="status">Searches PoetryDB, a free collection of mostly older poetry in English.</p>
+          <ul class="found" data-id="found"></ul>
+        </div>
+        <div data-id="make-epub" role="tabpanel" aria-label="From an EPUB" hidden></div>
+        <div data-id="own" role="tabpanel" aria-label="Type or paste" hidden>
+          <div class="fields">
+            <label>Title<input data-id="own-title"></label>
+            <label>Poet<input data-id="own-author"></label>
+          </div>
+          <label for="poetry-own-text">Poem (a blank line between stanzas, spaces for indents)</label>
+          <textarea id="poetry-own-text" data-id="own-text" wrap="off"></textarea>
+          <div class="bar"><button class="action-btn" type="button" data-id="own-add">Add to the book</button></div>
+          <p class="poetry-msg" data-id="own-status" role="status"></p>
+        </div>
+
+        <h3>2. Save your book</h3>
+        <p class="poetry-msg" data-id="book-count"></p>
+        <div data-id="book-tools" hidden>
+          <ol class="book" data-id="book"></ol>
+          <div class="bar">
+            <button class="folder-action-btn" type="button" data-id="shuffle">Shuffle</button>
+            <button class="folder-action-btn" type="button" data-id="clear">Remove all</button>
+          </div>
+          <label for="poetry-book-title">Book title</label>
+          <input id="poetry-book-title" data-id="book-title" placeholder="Poems">
+          <div class="bar">
+            <button class="action-btn" type="button" data-id="save">Save to the reader</button>
+          </div>
+        </div>
+        <p class="poetry-msg" data-id="status" role="status"></p>
+      </div>
+
       <div class="drop" data-id="drop">
-        <label for="poetry-file">Or drop an EPUB of poems here to take the poems out of it</label>
+        <label for="poetry-file">Choose an EPUB of poems, or drop it here. The file itself is not changed.</label>
         <input id="poetry-file" data-id="file" type="file" accept=".epub,application/epub+zip">
         <p class="poetry-msg" data-id="import-status" role="status"></p>
         <div data-id="import" hidden>
-          <div class="bar">
-            <select data-id="import-mode" aria-label="Divide the book by"></select>
-            <input data-id="import-author" placeholder="Poet" aria-label="Poet">
+          <div class="fields">
+            <label>Divide the book by<select data-id="import-mode"></select></label>
+            <label>Poet<input data-id="import-author"></label>
           </div>
-          <ul class="found" data-id="import-list"></ul>
           <div class="bar">
-            <button class="action-btn" type="button" data-id="import-add">Add</button>
-            <button class="folder-action-btn" type="button" data-id="import-source">Draw random poems from these</button>
             <button class="folder-action-btn" type="button" data-id="import-all">Tick all</button>
             <button class="folder-action-btn" type="button" data-id="import-none">Untick all</button>
           </div>
+          <ul class="found" data-id="import-list"></ul>
+          <div class="bar"><button class="action-btn" type="button" data-id="import-use"></button></div>
         </div>
       </div>
-      <details>
-        <summary>Add a poem of your own</summary>
-        <label for="poetry-own-title">Title</label><input id="poetry-own-title" data-id="own-title">
-        <label for="poetry-own-author">Poet</label><input id="poetry-own-author" data-id="own-author">
-        <label for="poetry-own-text">Poem (a blank line between stanzas, spaces for indents)</label>
-        <textarea id="poetry-own-text" data-id="own-text" wrap="off"></textarea>
-        <div class="bar"><button class="folder-action-btn" type="button" data-id="own-add">Add to the book</button></div>
-      </details>
-      <h3>Your book</h3>
-      <p class="poetry-msg" data-id="book-count"></p>
-      <ol class="book" data-id="book"></ol>
-      <div class="bar">
-        <button class="folder-action-btn" type="button" data-id="shuffle">Shuffle</button>
-        <button class="folder-action-btn" type="button" data-id="clear">Remove all</button>
-      </div>
-      <label for="poetry-book-title">Book title</label>
-      <input id="poetry-book-title" data-id="book-title" placeholder="Poems">
-      <div class="bar">
-        <button class="action-btn" type="button" data-id="save">Save to the reader</button>
-      </div>
-      <p class="poetry-msg" data-id="status" role="status"></p>
-      <div data-id="align" hidden>
+
+      <div class="note" data-id="align" hidden>
         <p>The reader is set to justify paragraphs, which stretches lines of verse that are too long for the screen. This setting applies to all books.</p>
         <button class="folder-action-btn" type="button" data-id="align-fix">Use each book's own alignment</button>
       </div>
+      <p class="poetry-msg" data-id="settings-status" role="status"></p>
     </div>`;
   const $ = (id) => container.querySelector(`[data-id="${id}"]`);
   const say = (id, text, bad = false) => { $(id).textContent = text; $(id).classList.toggle('bad', bad); };
+
+  // Shows the panel of a tab and hides those of its neighbors.
+  function openTab(tab) {
+    for (const t of tab.parentElement.children) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      $(t.dataset.tab).hidden = !on;
+    }
+    placeEpub();
+  }
+  for (const list of container.querySelectorAll('.tabs')) {
+    const tabs = [...list.children];
+    list.onclick = (e) => { if (tabs.includes(e.target)) openTab(e.target); };
+    list.onkeydown = (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], at = tabs.indexOf(e.target);
+      if (!step || at < 0) return;
+      e.preventDefault();
+      const next = tabs[(at + step + tabs.length) % tabs.length];
+      openTab(next);
+      next.focus();
+    };
+  }
+  let imported = null;   // the open EPUB
+  let found = [];        // its poems: {poem, tick, li}
+  // Both the random poems and a new book can take poems out of an EPUB, with the same box.
+  const forRandom = () => !$('random').hidden;
+  const OTHER = '\n';   // the choice "Another EPUB…", which no title can be
+  function placeEpub() {
+    const picking = $('source').value === OTHER;
+    $('random-epub').hidden = !picking;
+    $(forRandom() ? 'random-epub' : 'make-epub').append($('drop'));
+    $('refresh').hidden = picking;
+    countTicks();
+  }
+  for (const list of container.querySelectorAll('.tabs')) openTab(list.firstElementChild);
 
   const load = (file, name) => new Promise((resolve, reject) => {
     if (window[name]) return resolve(window[name]);
@@ -221,6 +284,13 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (failed) say(id, failed, true);
   }
 
+  function showSource() {
+    const { source } = library;
+    $('source').replaceChildren(new Option('PoetryDB', ''), ...(source ? [new Option(source, source, true, true)] : []),
+      new Option(source ? 'Another EPUB…' : 'An EPUB of yours…', OTHER));
+    placeEpub();
+  }
+
   let settingsShown = false;
   function showLibrary() {
     const { settings } = library;
@@ -229,20 +299,22 @@ CrossPoint.registerPlugin(async (container, api) => {
       $('length').value = settings.maxLines;
     }
     settingsShown = true;
-    const all = library.poems(), words = $('filter').value.trim().toLowerCase(), source = library.source;
+    const all = library.poems(), words = $('filter').value.trim().toLowerCase();
     const at = library.random && new Date(library.random.at).toLocaleDateString();
     say('random-status', library.random
       ? `On the reader: ${library.random.count} poem${library.random.count === 1 ? '' : 's'} in “Random Poems”, from ${at}.`
       : 'No random poems on the reader yet.');
-    $('source').replaceChildren(new Option('PoetryDB', ''), ...(source ? [new Option(source, source, true, true)] : []));
-    $('source-field').hidden = !source;
+    if ($('source').value !== OTHER) showSource();
 
     const by = {
       new: (a, b) => b.since - a.since,
       author: (a, b) => a.author.localeCompare(b.author), title: (a, b) => a.title.localeCompare(b.title),
     }[$('order').value];
     const shown = all.filter(p => !words || `${p.title}\n${p.author}\n${p.lines}`.toLowerCase().includes(words)).sort(by);
-    say('library-status', shown.length ? `${shown.length} poem${shown.length === 1 ? '' : 's'}.` : words ? 'Nothing matches.' : 'None yet.');
+    container.querySelector('[data-tab="favorites"]').textContent = all.length ? `Favorites (${all.length})` : 'Favorites';
+    $('library-tools').hidden = !all.length;
+    say('library-status', !all.length ? 'No favorites yet. Bookmarks you add on the reader show up here the next time you open this page.'
+      : !shown.length ? 'Nothing matches.' : words ? `${shown.length} of ${all.length}.` : '');
     $('library').replaceChildren(...shown.map(p => {
       const li = document.createElement('li'), text = document.createElement('span'), heart = document.createElement('button');
       li.className = 'top';
@@ -261,14 +333,18 @@ CrossPoint.registerPlugin(async (container, api) => {
   $('filter').oninput = showLibrary;
   $('random-form').onsubmit = (e) => {
     e.preventDefault();
-    if ($('refresh').disabled) return;
+    if ($('refresh').disabled || $('refresh').hidden) return;
     const count = +$('count').value, maxLines = +$('length').value;
     let n = 0;
     withLibrary('random-status', 'Getting new poems…', () => library.refresh({
       count, maxLines, draw: (wanted) => drawPoems(wanted, maxLines, () => say('random-status', `Getting new poems… ${++n}`)),
     }));
   };
-  $('source').onchange = () => withLibrary('random-status', 'Saving…', () => library.chooseSource($('source').value));
+  $('source').onchange = () => {
+    placeEpub();
+    const source = $('source').value;
+    if (source !== OTHER && source !== library.source) withLibrary('random-status', 'Saving…', () => library.chooseSource(source));
+  };
 
   // ---- lists ----------------------------------------------------------------------
 
@@ -292,9 +368,9 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   function showBook() {
     $('book').replaceChildren(...book.map((p, i) => row(p, '', 'Remove', () => { book.splice(i, 1); showBook(); })));
-    $('book-count').textContent = !book.length ? 'No poems yet.' : book.length > 1 ? `${book.length} poems, in this order.` : '1 poem.';
-    $('save').disabled = $('clear').disabled = !book.length;
-    $('shuffle').disabled = book.length < 2;
+    $('book-count').textContent = !book.length ? 'The poems you add appear here.' : book.length > 1 ? `${book.length} poems, in this order.` : '1 poem.';
+    $('book-tools').hidden = !book.length;
+    $('shuffle').hidden = book.length < 2;
   }
 
   function showResults() {
@@ -326,7 +402,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     }
   }
 
-  $('search').onsubmit = (e) => {
+  $('search-form').onsubmit = (e) => {
     e.preventDefault();
     const q = term($('query').value);
     if (q) search(`${$('field').value}/${q}`);
@@ -336,14 +412,15 @@ CrossPoint.registerPlugin(async (container, api) => {
     $('query').placeholder = { author: 'Emily Dickinson', title: 'Ozymandias', lines: 'daffodils' }[f];
     f === 'author' ? $('query').setAttribute('list', 'poetry-poets') : $('query').removeAttribute('list');
   };
-  $('random').onclick = () => search('random/10');
+  $('suggest').onclick = () => search('random/10');
 
   $('own-add').onclick = () => {
     const lines = $('own-text').value;
-    if (!stanzas(lines).length) { say('status', 'Paste the poem first.', true); return; }
-    book.push({ title: $('own-title').value.trim() || 'Untitled', author: $('own-author').value.trim(), lines });
+    if (!stanzas(lines).length) { say('own-status', 'Type or paste the poem first.', true); return; }
+    const title = $('own-title').value.trim() || 'Untitled';
+    book.push({ title, author: $('own-author').value.trim(), lines });
     for (const id of ['own-title', 'own-author', 'own-text']) $(id).value = '';
-    say('status', '');
+    say('own-status', `Added “${title}” to your book below.`);
     showBook();
   };
 
@@ -362,13 +439,10 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   // ---- poems from an EPUB -------------------------------------------------------------
 
-  let imported = null;   // the open EPUB
-  let found = [];        // {poem, tick, li}
-
   function countTicks() {
     const n = found.filter(f => f.tick.checked).length;
-    $('import-add').textContent = `Add ${n} poem${n === 1 ? '' : 's'}`;
-    $('import-add').disabled = $('import-source').disabled = !n;
+    $('import-use').textContent = `${forRandom() ? 'Take random poems from' : 'Add'} ${n === 1 ? 'this poem' : `these ${n} poems`}${forRandom() ? '' : ' to the book'}`;
+    $('import-use').disabled = !n;
   }
 
   function showImport() {
@@ -396,7 +470,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     say('import-status', 'Reading…');
     try {
       imported = await readEpub(await file.arrayBuffer(), (i, n) => say('import-status', `Reading part ${i} of ${n}…`));
-      $('import-mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(`Divide by: ${label}`, value)));
+      $('import-mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
       $('import-author').value = imported.author;
       $('import').hidden = false;
       showImport();
@@ -419,20 +493,29 @@ CrossPoint.registerPlugin(async (container, api) => {
   for (const [id, on] of [['import-all', true], ['import-none', false]]) {
     $(id).onclick = () => { for (const f of found) f.tick.checked = on; countTicks(); };
   }
-  $('import-source').onclick = async () => {
-    const author = $('import-author').value.trim(), poems = found.filter(f => f.tick.checked).map(({ poem }) => ({ title: poem.title, author, lines: poem.lines }));
+  $('import-use').onclick = async () => {
+    const author = $('import-author').value.trim();
+    const poems = found.filter(f => f.tick.checked).map(({ poem }) => ({ title: poem.title, author, lines: poem.lines }));
+    const many = `${poems.length} poem${poems.length === 1 ? '' : 's'}`;
     $('import').hidden = true;
-    say('import-status', 'Saving…');
-    await withLibrary('random-status', 'Saving…', () => library.chooseSource(imported.title || 'your book', poems));
-    say('import-status', library.source ? `“Get new poems”, at the top, now draws from the ${poems.length} poems of “${library.source}”.` : 'Not saved.', !library.source);
-  };
-  $('import-add').onclick = () => {
-    const author = $('import-author').value.trim(), added = found.filter(f => f.tick.checked);
-    book.push(...added.map(({ poem }) => ({ title: poem.title, author, lines: poem.lines })));
-    if (!$('book-title').value) $('book-title').value = imported.title;
-    $('import').hidden = true;
-    say('import-status', `Added ${added.length} poem${added.length === 1 ? '' : 's'} to your book below.`);
-    showBook();
+    say('import-status', '');
+    if (forRandom()) {
+      const title = imported.title || 'Your EPUB';
+      let saved = false;
+      await withLibrary('random-status', 'Saving…', async () => {
+        const result = await library.chooseSource(title, poems);
+        saved = true;
+        return result;
+      });
+      if (!saved) { $('import').hidden = false; return; }
+      showSource();
+      say('random-status', `${many} of “${title}” to choose from. Press “Get new poems” to put some on the reader.`);
+    } else {
+      book.push(...poems);
+      if (!$('book-title').value) $('book-title').value = imported.title;
+      say('import-status', `Added ${many} to your book below.`);
+      showBook();
+    }
   };
 
   // ---- saving -----------------------------------------------------------------------
@@ -443,7 +526,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     say('status', 'Saving…');
     try {
       const { value } = await library.saveBook(name, typeset({ title, poems: book }).bytes, () => confirm(`Replace /${FOLDER}/${name}? Its favorites are kept.`));
-      say('status', value ? `Saved /${FOLDER}/${name}` : 'Not saved.');
+      say('status', value ? `Saved. On the reader, it is in the Library and in the ${FOLDER} folder, as ${name}.` : 'Not saved.');
     } catch (e) {
       say('status', `Could not save: ${e.message}`, true);
     }
@@ -457,9 +540,9 @@ CrossPoint.registerPlugin(async (container, api) => {
       const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: value }) });
       if (!r.ok) throw new Error(await r.text());
       $(id).hidden = true;
-      say('status', done);
+      say('settings-status', done);
     } catch (e) {
-      say('status', `Could not change the setting: ${e.message}`, true);
+      say('settings-status', `Could not change the setting: ${e.message}`, true);
     }
   }
   // The reader's alignment setting overrides a book's. 0 is Justify, 4 Book's Style.
@@ -467,6 +550,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   // 2 is Bookmark
   $('hold-fix').onclick = () => change('longPressMenuFunction', 2, 'hold', 'Holding Select now sets a bookmark.');
 
+  showSource();
   showBook();
   withLibrary('random-status', 'Reading your bookmarks…', library.sync);
   try {
