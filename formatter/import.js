@@ -274,7 +274,20 @@
       else whole = '';
       found.push(done);
     }
-    return found;
+    return keepMiddle(found);
+  }
+
+  // What does not look like a poem is only left out before the first poems and after the
+  // last ones; between them it is taken for an unusual poem. A title page or an epigraph
+  // can look like a poem too, so it takes three in a row (or as many as there are).
+  function keepMiddle(pieces) {
+    for (let run = 3; run; run--) {
+      const starts = pieces.map((p, i) => i).filter(i => i + run <= pieces.length && pieces.slice(i, i + run).every(p => p.likely));
+      if (!starts.length) continue;
+      const first = starts[0], last = starts[starts.length - 1] + run - 1;
+      return pieces.map((p, i) => (i > first && i < last ? { ...p, likely: true } : p));
+    }
+    return pieces;
   }
 
   const bare = (s) => s.replace(/(?<=\p{L})\.$/u, '');

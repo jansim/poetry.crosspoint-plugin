@@ -114,7 +114,7 @@
     pieces.forEach(addRow);
     current = null;
     $('hint').textContent = pieces.length
-      ? 'What looks like a poem is ticked. Click one to check it. If poems are cut or run together, divide the book another way.'
+      ? 'Pages at the start and end of the book that do not look like poems are not ticked. Click one to check it. If poems are cut or run together, divide the book another way.'
       : 'Nothing found this way. Divide the book another way.';
     sort();
   }
