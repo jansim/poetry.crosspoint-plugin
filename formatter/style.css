@@ -43,6 +43,10 @@ input[type="checkbox"] { width: 17px; height: 17px; margin: 0 8px 0 0; vertical-
 #poems button { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px 9px 4px; border: 0; background: none; text-align: left; }
 #poems span { overflow-wrap: anywhere; }
 #poems li.off span { color: var(--muted); }
+#poems .fold { padding: 0; }
+#poems .fold button { padding-left: 14px; color: var(--muted); }
+#poems .fold span::before { content: '\25B8'; display: inline-block; width: 19px; }
+#poems .fold [aria-expanded="true"] span::before { content: '\25BE'; }
 #poems small { flex: none; color: var(--muted); }
 
 button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }

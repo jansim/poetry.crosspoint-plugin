@@ -50,6 +50,7 @@
     if (!list.includes(current) && !(current && pieces.includes(current))) current = list[0] ?? null;
     const at = list.indexOf(current), top = $('screen').scrollTop;
     for (const p of pieces) p.li.classList.toggle('current', p === current);
+    showFold();
     clearTimeout(drawn);
     if (current) {
       const { css, html } = preview(poemOf(current), look());
@@ -75,7 +76,7 @@
     $('download').disabled = !n;
     $('download').textContent = n ? `Download EPUB (${plural(n, 'poem')})` : 'Download EPUB';
   }
-  const leaf = (by) => { const list = pages(), to = list.indexOf(current) + by; if (to in list) { current = list[to]; show(); current?.li.scrollIntoView({ block: 'nearest' }); } };
+  const leaf = (by) => { const list = pages(), to = list.indexOf(current) + by; if (to in list) { current = list[to]; show(); (current?.li.hidden ? fold.li : current?.li)?.scrollIntoView({ block: 'nearest' }); } };
   $('back').onclick = () => leaf(-1);
   $('next').onclick = () => leaf(1);
 
@@ -101,17 +102,50 @@
     p.update();
   }
 
+  // The middle of the book, where all is ticked, is folded into one row. What needs a look
+  // is where the poems begin and end: EDGE of them stay in view next to either end.
+  const EDGE = 4;
+  const fold = { li: document.createElement('li'), button: document.createElement('button'), label: document.createElement('span'), count: document.createElement('small'), pieces: [], open: false };
+  fold.li.className = 'fold';
+  fold.button.type = 'button';
+  fold.button.append(fold.label, fold.count);
+  fold.li.append(fold.button);
+  fold.button.onclick = () => { fold.open = !fold.open; showFold(); };
+
+  function findFold() {
+    let from = 0, to = 0;   // the longest run of ticked pieces
+    for (let i = 0, start = 0; i < pieces.length; i++) {
+      if (!pieces[i].on) start = i + 1;
+      else if (i + 1 - start > to - from) [from, to] = [start, i + 1];
+    }
+    const middle = pieces.slice(from + 1 + EDGE, Math.max(to - EDGE, 0));
+    fold.pieces = middle.length > 2 ? middle : [];
+    fold.open = false;
+  }
+
+  function showFold() {
+    const inUse = fold.pieces.length > 0 && $('order').value === 'book', closed = inUse && !fold.open;
+    const ticked = fold.pieces.filter(p => p.on).length;
+    fold.li.hidden = !inUse;
+    for (const p of fold.pieces) p.li.hidden = closed;
+    fold.button.setAttribute('aria-expanded', String(!closed));
+    fold.label.textContent = closed ? `Show ${fold.pieces.length} more` : `Hide these ${fold.pieces.length}`;
+    fold.count.textContent = ticked === fold.pieces.length ? 'all ticked' : `${ticked || 'none'} ticked`;
+    fold.li.classList.toggle('current', closed && fold.pieces.includes(current));
+  }
+
   function sort() {
     const shuffled = $('order').value === 'shuffle';
     pieces.sort((a, b) => (shuffled ? a.key - b.key : a.at - b.at));
     $('again').hidden = !shuffled;
-    $('poems').replaceChildren(...pieces.map(p => p.li));
+    $('poems').replaceChildren(...pieces.flatMap(p => (p === fold.pieces[0] ? [fold.li, p.li] : [p.li])));
     show(true);
   }
 
   function divide() {
     pieces = book.split($('mode').value).map(({ title, lines, count, likely }, at) => ({ title, lines, count, on: likely, at, key: Math.random() }));
     pieces.forEach(addRow);
+    findFold();
     current = null;
     $('hint').textContent = pieces.length
       ? 'Pages at the start and end of the book that do not look like poems are not ticked. Click one to check it. If poems are cut or run together, divide the book another way.'
