@@ -5,8 +5,8 @@ verse: every line break, indent and stanza is kept, and each poem starts on its 
 
 ![Covers of books the plugin made](docs/covers.png)
 
-* **Random poems:** keeps 30 on the reader for offline reading, from [PoetryDB](https://poetrydb.org).
-  Refresh swaps them for new ones.
+* **Random poems:** keeps as many as you choose on the reader for offline reading, from
+  [PoetryDB](https://poetrydb.org). One button swaps them for new ones.
 * **Favorites:** bookmark a poem while reading, and it stays on the reader.
 * **Books:** makes an EPUB from poems you search for or paste, in order or shuffled.
 * **Covers:** show the moon as it was when the book was made.

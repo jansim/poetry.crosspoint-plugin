@@ -1,9 +1,9 @@
 {
   "name": "poetry",
   "title": "Poetry",
-  "description": "Find poems and read them set as verse. Favorite them while reading, and keep 30 random ones on the card.",
+  "description": "Find poems and read them set as verse. Favorite them while reading, and keep some random ones on the card.",
   "author": "jansim",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "compatibility": {
     "firmware_family": ["crosspoint"],
     "plugin_api_min": 1,
