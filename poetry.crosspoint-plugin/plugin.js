@@ -1,11 +1,11 @@
-// Poetry's card on the reader's Plugins page: find poems on PoetryDB, take
-// them out of an EPUB (see import.js) or paste your own, and save them to /Poetry
-// as one typeset EPUB (see epub.js). Also keeps a book of random poems and the favorites
-// (see library.js).
+// Poetry's card on the reader's Plugins page: find poems on PoetryDB or paste
+// your own, and save them to /Poetry as one typeset EPUB (see epub.js). Also
+// keeps a book of random poems and the favorites (see library.js).
 CrossPoint.registerPlugin(async (container, api) => {
   'use strict';
   const DB = 'https://poetrydb.org/';
   const FOLDER = 'Poetry';
+  const FORMATTER = 'https://simson.io/poetry.crosspoint-plugin/formatter/';   // a web page of its own
   const MAX_ROWS = 200;
 
   container.innerHTML = `
@@ -25,11 +25,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       .poetry li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
       .poetry small, .poetry-msg { color: var(--muted-color); }
       .poetry-msg.bad { color: var(--danger-color); }
-      .poetry li > input { width: auto; flex: none; align-self: flex-start; margin-top: 6px; }
       .poetry li pre { margin: 4px 0; font: inherit; white-space: pre-wrap; }
       .poetry li details { margin: 0; }
-      .poetry .drop { margin: 12px 0; padding: 4px 12px; border: 2px dashed var(--border-color); border-radius: 6px; }
-      .poetry .drop.over { border-color: var(--font-color); }
       .poetry .heart { border: 0; padding: 4px; background: none; color: var(--muted-color); font-size: 1.3em; line-height: 1; cursor: pointer; }
       .poetry .heart.on { color: var(--accent-color, var(--font-color)); }
       .poetry li.top { align-items: flex-start; }
@@ -51,16 +48,14 @@ CrossPoint.registerPlugin(async (container, api) => {
       </div>
 
       <div data-id="random" role="tabpanel" aria-label="Random poems">
-        <p>Puts a book called “Random Poems” on the reader, to read offline. Getting new poems replaces it. Favorites are kept.</p>
+        <p>Puts a book of random poems from PoetryDB on the reader, to read offline as “Random Poems”. Getting new poems replaces it. Favorites are kept.</p>
         <form data-id="random-form">
           <div class="fields">
             <label>Number of poems<input data-id="count" type="number" min="1" max="100" value="30" required></label>
             <label>Max. lines per poem<input data-id="length" type="number" min="1" max="1000" value="250" required></label>
-            <label>Taken from<select data-id="source"></select></label>
           </div>
           <div class="bar"><button class="action-btn" type="submit" data-id="refresh" disabled>Get new poems</button></div>
         </form>
-        <div data-id="random-epub" hidden></div>
         <p class="poetry-msg" data-id="random-status" role="status">Reading your bookmarks…</p>
       </div>
 
@@ -82,7 +77,6 @@ CrossPoint.registerPlugin(async (container, api) => {
         <h3>1. Add poems</h3>
         <div class="tabs small" role="tablist" aria-label="Add poems">
           <button type="button" role="tab" data-tab="search">Search</button>
-          <button type="button" role="tab" data-tab="make-epub">From an EPUB</button>
           <button type="button" role="tab" data-tab="own">Type or paste</button>
         </div>
         <div data-id="search" role="tabpanel" aria-label="Search">
@@ -98,7 +92,6 @@ CrossPoint.registerPlugin(async (container, api) => {
           <p class="poetry-msg" data-id="found-status" role="status">Searches PoetryDB, a free collection of mostly older poetry in English.</p>
           <ul class="found" data-id="found"></ul>
         </div>
-        <div data-id="make-epub" role="tabpanel" aria-label="From an EPUB" hidden></div>
         <div data-id="own" role="tabpanel" aria-label="Type or paste" hidden>
           <div class="fields">
             <label>Title<input data-id="own-title"></label>
@@ -125,29 +118,13 @@ CrossPoint.registerPlugin(async (container, api) => {
           </div>
         </div>
         <p class="poetry-msg" data-id="status" role="status"></p>
-      </div>
-
-      <div class="drop" data-id="drop">
-        <label for="poetry-file">Choose an EPUB of poems, or drop it here. The file itself is not changed.</label>
-        <input id="poetry-file" data-id="file" type="file" accept=".epub,application/epub+zip">
-        <p class="poetry-msg" data-id="import-status" role="status"></p>
-        <div data-id="import" hidden>
-          <div class="fields">
-            <label>Divide the book by<select data-id="import-mode"></select></label>
-            <label>Poet<input data-id="import-author"></label>
-          </div>
-          <div class="bar">
-            <button class="folder-action-btn" type="button" data-id="import-all">Tick all</button>
-            <button class="folder-action-btn" type="button" data-id="import-none">Untick all</button>
-          </div>
-          <ul class="found" data-id="import-list"></ul>
-          <div class="bar"><button class="action-btn" type="button" data-id="import-use"></button></div>
-        </div>
+        <p>Have an EPUB of poems that looks bad on the reader? The <a href="${FORMATTER}" target="_blank" rel="noopener">Poetry Formatter</a> website sets it anew.</p>
       </div>
 
       <div class="note" data-id="align" hidden>
-        <p>The reader is set to justify paragraphs, which stretches lines of verse that are too long for the screen. This setting applies to all books.</p>
-        <button class="folder-action-btn" type="button" data-id="align-fix">Use each book's own alignment</button>
+        <p><strong>Long lines may look stretched.</strong> The reader's Paragraph Alignment is set to Justify, which spreads out the words of a line of verse that is too long for the screen. Books made here ask not to be justified, but this setting overrules them.</p>
+        <p>The button sets it to “Book's Style”, so that every book, not only poetry, uses its own alignment. Nothing changes unless you press it, and you can change it back in the reader's settings.</p>
+        <button class="folder-action-btn" type="button" data-id="align-fix">Set to Book's Style</button>
       </div>
       <p class="poetry-msg" data-id="settings-status" role="status"></p>
     </div>`;
@@ -162,7 +139,6 @@ CrossPoint.registerPlugin(async (container, api) => {
       t.tabIndex = on ? 0 : -1;
       $(t.dataset.tab).hidden = !on;
     }
-    placeEpub();
   }
   for (const list of container.querySelectorAll('.tabs')) {
     const tabs = [...list.children];
@@ -176,18 +152,6 @@ CrossPoint.registerPlugin(async (container, api) => {
       next.focus();
     };
   }
-  let imported = null;   // the open EPUB
-  let found = [];        // its poems: {poem, tick, li}
-  // Both the random poems and a new book can take poems out of an EPUB, with the same box.
-  const forRandom = () => !$('random').hidden;
-  const OTHER = '\n';   // the choice "Another EPUB…", which no title can be
-  function placeEpub() {
-    const picking = $('source').value === OTHER;
-    $('random-epub').hidden = !picking;
-    $(forRandom() ? 'random-epub' : 'make-epub').append($('drop'));
-    $('refresh').hidden = picking;
-    countTicks();
-  }
   for (const list of container.querySelectorAll('.tabs')) openTab(list.firstElementChild);
 
   const load = (file, name) => new Promise((resolve, reject) => {
@@ -199,8 +163,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     document.body.appendChild(s);
   });
   await load('cover.js', 'poetryCover');
-  const { typeset, tidy, fileName, stanzas } = await load('epub.js', 'PoetryEpub');
-  const { readEpub, unzip, MODES } = await load('import.js', 'PoetryImport');
+  const { typeset, tidy, fileName, stanzas, unzip } = await load('epub.js', 'PoetryEpub');
   const { createLibrary } = await load('library.js', 'PoetryLibrary');
   const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile });
 
@@ -269,7 +232,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   // Does something with the library, then shows it.
   async function withLibrary(id, message, work) {
     busy++;
-    $('refresh').disabled = $('source').disabled = true;
+    $('refresh').disabled = true;
     say(id, message);
     let failed = '';
     try {
@@ -279,16 +242,9 @@ CrossPoint.registerPlugin(async (container, api) => {
       failed = `That did not work: ${e.message}`;
     }
     if (--busy) return;
-    $('refresh').disabled = $('source').disabled = false;
+    $('refresh').disabled = false;
     showLibrary();
     if (failed) say(id, failed, true);
-  }
-
-  function showSource() {
-    const { source } = library;
-    $('source').replaceChildren(new Option('PoetryDB', ''), ...(source ? [new Option(source, source, true, true)] : []),
-      new Option(source ? 'Another EPUB…' : 'An EPUB of yours…', OTHER));
-    placeEpub();
   }
 
   let settingsShown = false;
@@ -304,7 +260,6 @@ CrossPoint.registerPlugin(async (container, api) => {
     say('random-status', library.random
       ? `On the reader: ${library.random.count} poem${library.random.count === 1 ? '' : 's'} in “Random Poems”, from ${at}.`
       : 'No random poems on the reader yet.');
-    if ($('source').value !== OTHER) showSource();
 
     const by = {
       new: (a, b) => b.since - a.since,
@@ -333,19 +288,13 @@ CrossPoint.registerPlugin(async (container, api) => {
   $('filter').oninput = showLibrary;
   $('random-form').onsubmit = (e) => {
     e.preventDefault();
-    if ($('refresh').disabled || $('refresh').hidden) return;
+    if ($('refresh').disabled) return;
     const count = +$('count').value, maxLines = +$('length').value;
     let n = 0;
     withLibrary('random-status', 'Getting new poems…', () => library.refresh({
       count, maxLines, draw: (wanted) => drawPoems(wanted, maxLines, () => say('random-status', `Getting new poems… ${++n}`)),
     }));
   };
-  $('source').onchange = () => {
-    placeEpub();
-    const source = $('source').value;
-    if (source !== OTHER && source !== library.source) withLibrary('random-status', 'Saving…', () => library.chooseSource(source));
-  };
-
   // ---- lists ----------------------------------------------------------------------
 
   let results = [];
@@ -437,87 +386,6 @@ CrossPoint.registerPlugin(async (container, api) => {
     showBook();
   };
 
-  // ---- poems from an EPUB -------------------------------------------------------------
-
-  function countTicks() {
-    const n = found.filter(f => f.tick.checked).length;
-    $('import-use').textContent = `${forRandom() ? 'Take random poems from' : 'Add'} ${n === 1 ? 'this poem' : `these ${n} poems`}${forRandom() ? '' : ' to the book'}`;
-    $('import-use').disabled = !n;
-  }
-
-  function showImport() {
-    found = imported.split($('import-mode').value).map(poem => {
-      const li = document.createElement('li'), tick = document.createElement('input'), text = document.createElement('span');
-      tick.type = 'checkbox';
-      tick.checked = poem.likely;
-      tick.setAttribute('aria-label', poem.title);
-      tick.onchange = countTicks;
-      text.append(poemDetails(poem, `${poem.count} line${poem.count === 1 ? '' : 's'}`));
-      li.append(tick, text);
-      return { poem, tick, li };
-    });
-    $('import-list').replaceChildren(...found.map(f => f.li));
-    say('import-status', found.length
-      ? `“${imported.title}”: ${found.length} pieces. Those that look like poems are ticked; open one to check it. If poems are cut or run together, divide the book another way.`
-      : 'Nothing found this way. Divide the book another way.');
-    countTicks();
-  }
-
-  async function openEpub(file) {
-    if (!file) return;
-    $('import').hidden = true;
-    $('file').disabled = true;
-    say('import-status', 'Reading…');
-    try {
-      imported = await readEpub(await file.arrayBuffer(), (i, n) => say('import-status', `Reading part ${i} of ${n}…`));
-      $('import-mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
-      $('import-author').value = imported.author;
-      $('import').hidden = false;
-      showImport();
-    } catch (e) {
-      say('import-status', `Could not read ${file.name}: ${e.message}`, true);
-    }
-    $('file').disabled = false;
-    $('file').value = '';
-  }
-
-  $('file').onchange = () => openEpub($('file').files[0]);
-  $('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
-  $('drop').ondragleave = () => $('drop').classList.remove('over');
-  $('drop').ondrop = (e) => {
-    e.preventDefault();
-    $('drop').classList.remove('over');
-    if (!$('file').disabled) openEpub(e.dataTransfer.files[0]);
-  };
-  $('import-mode').onchange = showImport;
-  for (const [id, on] of [['import-all', true], ['import-none', false]]) {
-    $(id).onclick = () => { for (const f of found) f.tick.checked = on; countTicks(); };
-  }
-  $('import-use').onclick = async () => {
-    const author = $('import-author').value.trim();
-    const poems = found.filter(f => f.tick.checked).map(({ poem }) => ({ title: poem.title, author, lines: poem.lines }));
-    const many = `${poems.length} poem${poems.length === 1 ? '' : 's'}`;
-    $('import').hidden = true;
-    say('import-status', '');
-    if (forRandom()) {
-      const title = imported.title || 'Your EPUB';
-      let saved = false;
-      await withLibrary('random-status', 'Saving…', async () => {
-        const result = await library.chooseSource(title, poems);
-        saved = true;
-        return result;
-      });
-      if (!saved) { $('import').hidden = false; return; }
-      showSource();
-      say('random-status', `${many} of “${title}” to choose from. Press “Get new poems” to put some on the reader.`);
-    } else {
-      book.push(...poems);
-      if (!$('book-title').value) $('book-title').value = imported.title;
-      say('import-status', `Added ${many} to your book below.`);
-      showBook();
-    }
-  };
-
   // ---- saving -----------------------------------------------------------------------
 
   $('save').onclick = async () => {
@@ -546,11 +414,10 @@ CrossPoint.registerPlugin(async (container, api) => {
     }
   }
   // The reader's alignment setting overrides a book's. 0 is Justify, 4 Book's Style.
-  $('align-fix').onclick = () => change('paragraphAlignment', 4, 'align', 'Paragraph Alignment is now Book\'s Style.');
+  $('align-fix').onclick = () => change('paragraphAlignment', 4, 'align', 'Paragraph Alignment is now “Book\'s Style”. You can change it back in the reader\'s settings.');
   // 2 is Bookmark
   $('hold-fix').onclick = () => change('longPressMenuFunction', 2, 'hold', 'Holding Select now sets a bookmark.');
 
-  showSource();
   showBook();
   withLibrary('random-status', 'Reading your bookmarks…', library.sync);
   try {

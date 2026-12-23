@@ -7,11 +7,10 @@
 //                         each book had a bookmark when last read; also the settings
 //   Favorite Poems.epub   all favorites, rebuilt when they change
 //   Random Poems.epub     replaced by each refresh
-//   random-source.json    the poems of the EPUB to draw from, if one was chosen
 (function (root) {
   'use strict';
   const FOLDER = '/Poetry';
-  const LIBRARY = 'library.json', SOURCE = 'random-source.json';
+  const LIBRARY = 'library.json';
   const FAVORITES = 'Favorite Poems.epub', RANDOM = 'Random Poems.epub';
   const MARKS = '/.crosspoint/bookmarks';
   const MARKS_LIMIT = 48000;   // the reader loads no more than 50,000 bytes of bookmarks
@@ -100,7 +99,7 @@
     // ---- the library ----------------------------------------------------------------------
 
     let lib;
-    const empty = () => ({ poems: {}, books: {}, seen: [], favorites: '', source: '' });
+    const empty = () => ({ poems: {}, books: {}, seen: [], favorites: '' });
     const save = () => put(LIBRARY, JSON.stringify(lib), true);
 
     function setFavorite(poem, on) {
@@ -173,26 +172,12 @@
       await save();
     }
 
-    const shuffled = (all) => {
-      const out = [...all];
-      for (let i = out.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [out[i], out[j]] = [out[j], out[i]];
-      }
-      return out;
-    };
-
     // Replaces the random poems with count others. draw(n) gives up to n random poems, and is
     // called until there are enough that are new and not longer than maxLines.
     async function refresh({ count, maxLines, draw }) {
       const picked = new Map(), spare = new Map(), seen = new Set(lib.seen);
-      let source = null;
-      if (lib.source) {
-        source = await readJson(`${FOLDER}/${SOURCE}`);
-        if (!source) throw new Error('the chosen book is no longer on the card');
-      }
-      for (let round = 0; round < (source ? 1 : 8) && picked.size < count; round++) {
-        for (const p of source ? shuffled(source.poems) : await draw(count - picked.size)) {
+      for (let round = 0; round < 8 && picked.size < count; round++) {
+        for (const p of await draw(count - picked.size)) {
           const id = idOf(p);
           if (picked.size === count) break;
           // favorites have their own book
@@ -233,11 +218,6 @@
       sync: () => run(),
       setFavorite: (poem, on) => run(async () => { setFavorite(poem, on); await save(); }),
       refresh: (options) => run(() => refresh(options)),
-      chooseSource: (title, poems) => run(async () => {
-        if (poems) await put(SOURCE, JSON.stringify({ title, poems }), true);
-        lib.source = title;
-        await save();
-      }),
       // Saves a book; ask() decides about replacing one of the same name.
       saveBook: (name, bytes, ask) => run(async () => {
         if (name === FAVORITES || name === RANDOM) throw new Error('this name is taken by the plugin, choose another title');
@@ -249,7 +229,6 @@
         return true;
       }),
       poems: () => Object.values(lib ? lib.poems : {}),
-      get source() { return lib ? lib.source : ''; },
       get settings() { return lib && lib.settings; },   // of the last refresh
       get random() { return lib && lib.random; },
     };
