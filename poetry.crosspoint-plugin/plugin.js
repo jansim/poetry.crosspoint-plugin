@@ -164,6 +164,21 @@ CrossPoint.registerPlugin(async (container, api) => {
     return poem;
   }
 
+  // Up to count random poems. Some on PoetryDB are as long as a book, too large for the
+  // reader to relay, so this looks at the lengths first and gets only those that fit.
+  async function drawPoems(count, maxLines) {
+    const wanted = (await query('random/60/title,author,linecount')).filter(p => +p.linecount <= maxLines).slice(0, count);
+    const poems = [];
+    let failed = null;
+    await Promise.all(Array.from({ length: 4 }, async () => {   // a few at a time
+      for (let p; (p = wanted.shift());) {
+        try { poems.push(await loadPoem(p)); } catch (e) { failed = e; }
+      }
+    }));
+    if (!poems.length && failed) throw failed;
+    return poems;
+  }
+
   // ---- random poems and favorites ------------------------------------------------
 
   // A line of text and, when opened, the poem.
@@ -232,7 +247,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   $('filter').oninput = showLibrary;
   $('refresh').onclick = () => withLibrary('random-status', 'Getting new poems…', () => library.refresh({
     maxLines: +$('length').value,
-    draw: () => query('random/15/title,author,lines'),   // few at a time, as the reader relays only small answers
+    draw: (count) => drawPoems(count, +$('length').value),
   }));
   $('source').onchange = () => withLibrary('random-status', 'Saving…', () => library.chooseSource($('source').value));
 

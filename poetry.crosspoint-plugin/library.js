@@ -183,8 +183,8 @@
       return out;
     };
 
-    // Replaces the random poems. draw() gives some random poems, and is called until
-    // there are enough that are new and not longer than maxLines.
+    // Replaces the random poems. draw(count) gives up to count random poems, and is called
+    // until there are enough that are new and not longer than maxLines.
     async function refresh({ maxLines, draw }) {
       const picked = new Map(), spare = new Map(), seen = new Set(lib.seen);
       let source = null;
@@ -193,7 +193,7 @@
         if (!source) throw new Error('the chosen book is no longer on the card');
       }
       for (let round = 0; round < (source ? 1 : 8) && picked.size < RANDOM_COUNT; round++) {
-        for (const p of source ? shuffled(source.poems) : await draw()) {
+        for (const p of source ? shuffled(source.poems) : await draw(RANDOM_COUNT - picked.size)) {
           const id = idOf(p);
           if (picked.size === RANDOM_COUNT) break;
           // favorites have their own book
