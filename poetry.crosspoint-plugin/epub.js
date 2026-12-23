@@ -80,10 +80,10 @@ ${indentCss}`;
     return html;
   }
 
-  const page = (title, body) => `<?xml version="1.0" encoding="utf-8"?>
+  const page = (title, body, css = 'style.css') => `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="${css}"/></head>
 <body>
 ${body}</body>
 </html>
@@ -158,7 +158,10 @@ ${body}</body>
   // {title, poems: [{title, author, lines}]} to {bytes, docs, cover}: an EPUB 3 (with an
   // NCX), its spine, as [{file, size, poem}] where poem is an index of poems, and
   // its cover, a PNG. lines is an array of lines or one string; options are as in DEFAULTS.
-  function typeset({ title, poems, end = '', options }) {
+  // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
+  // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
+  // metadata; both come from import.js.
+  function typeset({ title, poems, end = '', options, source }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
     const now = new Date();
@@ -166,7 +169,13 @@ ${body}</body>
     const poets = [...new Set(poems.map(p => tidy(p.author)).filter(Boolean))];
     const creator = poets.length === 1 ? poets[0] : 'Various poets';
     const author = poets.length === 1 && !name.includes(creator) ? creator : '';   // on the cover
-    const chapters = poems.map((p, i) => ({ file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', body: poemBody({ ...p, title: tidy(p.title) || 'Untitled' }, chosen), poem: i }));
+    const chapters = poems.flatMap((p, i) => {
+      const doc = { file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', poem: i };
+      if (!p.original) return [{ ...doc, body: poemBody({ ...p, title: doc.title }, chosen) }];
+      // only the first page of a chapter is in the contents
+      return p.original.pages.map((o, n) => ({ ...doc, ...(n && { file: `poem${i + 1}-${n + 1}.xhtml`, more: true }), body: o.html + '\n', css: o.css }));
+    });
+    const extra = new Map(poems.flatMap(p => p.original?.files || []).map(f => [f.name, f]));
     const docs = [];
     if (poems.length > 1) {   // a single poem opens on the poem itself
       const cover = `<h1 class="book">${escapeXml(name)}</h1>\n<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
@@ -174,52 +183,66 @@ ${body}</body>
     }
     docs.push(...chapters);
     if (end) docs.push({ file: 'end.xhtml', title: 'The end', body: `<h1>The end</h1>\n<p class="how">${escapeXml(end)}</p>\n` });
+    let sheet = styleSheet(chosen);
+    if (poems.some(p => p.original)) {
+      // The reader applies every style sheet to the whole book, so each is limited to its
+      // own pages: import.js does so for the original ones.
+      sheet = sheet.replace(/^(?=\S)/gm, '.typeset ');
+      for (const d of docs) if (!d.css) d.body = `<div class="typeset">\n${d.body}</div>\n`;
+    }
+    const contents = docs.filter(d => !d.more);
     // identifies the content, so the same book keeps its reading position
     const hash = crc32(new TextEncoder().encode(name + docs.map(d => d.body).join(''))), id = 'poetry-' + hash.toString(16);
     const x = escapeXml;
+    const v3 = !source || source.version === '3.0', k = source ? 'typeset-' : '';   // k: the ids in the metadata are not ours
+    const properties = (d) => {
+      const list = d.css ? ['svg', 'math'].filter(t => new RegExp(`<(?:\\w+:)?${t}[\\s>]`).test(d.body)).map(t => (t === 'math' ? 'mathml' : t)) : [];
+      return v3 && list.length ? ` properties="${list.join(' ')}"` : '';
+    };
     const opf = `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<package xmlns="http://www.idpf.org/2007/opf" ${source ? `version="${source.version}" ${source.attributes}` : 'version="3.0" unique-identifier="id"'}>
+${source ? source.metadata(`${k}cover`, id, now) : `<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="id">${id}</dc:identifier>
 <dc:title>${x(name)}</dc:title>
 <dc:creator>${x(creator)}</dc:creator>
 <dc:language>en</dc:language>
 <meta property="dcterms:modified">${now.toISOString().slice(0, 19)}Z</meta>
 <meta name="cover" content="cover"/>
-</metadata>
+</metadata>`}
 <manifest>
-<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="css" href="style.css" media-type="text/css"/>
-<item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>
-${docs.map((d, i) => `<item id="d${i}" href="${d.file}" media-type="application/xhtml+xml"/>`).join('\n')}
+${v3 ? `<item id="${k}nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n` : ''}<item id="${k}ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="${k}css" href="style.css" media-type="text/css"/>
+<item id="${k}cover" href="cover.png" media-type="image/png"${v3 ? ' properties="cover-image"' : ''}/>
+${[...docs.map((d, i) => `<item id="${k}d${i}" href="${d.file}" media-type="application/xhtml+xml"${properties(d)}/>`),
+    ...[...extra.values()].map((f, i) => `<item id="${k}x${i}" href="${f.name}" media-type="${x(f.type)}"/>`)].join('\n')}
 </manifest>
-<spine toc="ncx">
-${docs.map((_, i) => `<itemref idref="d${i}"/>`).join('\n')}
+<spine toc="${k}ncx">
+${docs.map((_, i) => `<itemref idref="${k}d${i}"/>`).join('\n')}
 </spine>
 </package>
 `;
-    const nav = page('Contents', `<nav epub:type="toc"><h1>Contents</h1><ol>\n${docs.map(d => `<li><a href="${d.file}">${x(d.title)}</a></li>`).join('\n')}\n</ol></nav>\n`);
+    const nav = page('Contents', `<nav epub:type="toc"><h1>Contents</h1><ol>\n${contents.map(d => `<li><a href="${d.file}">${x(d.title)}</a></li>`).join('\n')}\n</ol></nav>\n`);
     const ncx = `<?xml version="1.0" encoding="utf-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-<head><meta name="dtb:uid" content="${id}"/></head>
+<head><meta name="dtb:uid" content="${x(source?.uid || id)}"/></head>
 <docTitle><text>${x(name)}</text></docTitle>
 <navMap>
-${docs.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><text>${x(d.title)}</text></navLabel><content src="${d.file}"/></navPoint>`).join('\n')}
+${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><text>${x(d.title)}</text></navLabel><content src="${d.file}"/></navPoint>`).join('\n')}
 </navMap>
 </ncx>
 `;
-    const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body)]);
+    const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
     const cover = root.poetryCover({ title: name, author, seed: hash, date: now }, crc32);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
       ['META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
       ['OEBPS/content.opf', opf],
-      ['OEBPS/nav.xhtml', nav],
+      ...(v3 ? [['OEBPS/nav.xhtml', nav]] : []),
       ['OEBPS/toc.ncx', ncx],
-      ['OEBPS/style.css', styleSheet(chosen)],
+      ['OEBPS/style.css', sheet],
       ['OEBPS/cover.png', cover],
       ...files,
+      ...[...extra.values()].map(f => ['OEBPS/' + f.name, f.data]),
     ]);
     const size = (text) => new TextEncoder().encode(text).length;
     return { bytes, cover, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };

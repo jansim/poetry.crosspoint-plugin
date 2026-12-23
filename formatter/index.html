@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- nothing can be sent anywhere: the book stays in the browser -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src blob: data:; form-action 'none'; base-uri 'none'">
 <title>Poetry Formatter</title>
 <meta name="description" content="Turns an EPUB of poems into one that reads well on a small e-reader.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%2314161c'/><path d='M19 6a10 10 0 1 0 0 20 12 12 0 0 1 0-20z' fill='%23f3efe4'/></svg>">
@@ -79,6 +79,7 @@
         <span id="where"></span>
         <button type="button" id="next" aria-label="Next poem">→</button>
       </div>
+      <label class="check"><input id="keep" type="checkbox"> Leave this chapter as it is in the book</label>
       <button type="button" class="main" id="download">Download EPUB</button>
       <p class="hint">Line breaks of long lines differ with the reader's font and margins.</p>
     </aside>

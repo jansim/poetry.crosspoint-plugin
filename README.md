@@ -18,7 +18,7 @@ The [plugin's README](poetry.crosspoint-plugin/README.md) explains how to use it
 Already have an EPUB of poems that looks bad on a small screen? The
 [Poetry Formatter](https://simson.io/poetry.crosspoint-plugin/formatter/) is a web page, separate from the
 plugin: put an EPUB in, choose the poems and how they are set, and download a new EPUB. It needs no reader,
-and the book never leaves your browser.
+and the book never leaves your browser. Single chapters can be left as they are, and the book's metadata is kept.
 
 ![Two poems on the reader, before and after](docs/formatter.png)
 
@@ -49,6 +49,7 @@ In `formatter/`, which is not part of the plugin and not installed with it:
 
 * `index.html`, `style.css` and `app.js` are the page.
 * `import.js` takes poems out of an EPUB by laying it out in the browser and measuring where the lines are.
+  It also takes out the metadata, and the chapters that are left as they are.
 
 The page also uses the plugin's `epub.js` and `cover.js`, by relative path. To try it, run
 `python3 -m http.server` in the root of the repository and open <http://localhost:8000/formatter/>.

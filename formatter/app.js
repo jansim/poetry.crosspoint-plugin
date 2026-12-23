@@ -10,7 +10,7 @@
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   let book = null;      // the open EPUB
-  let pieces = [];      // its poems, in the order shown: {title, lines, count, on, at, key, li}
+  let pieces = [];      // its poems, in the order shown: {title, lines, count, place, on, keep, original, at, key, li}
   let current = null;   // the piece in the preview, or null for the cover
 
   // ---- the look, remembered for the next visit ----------------------------------------
@@ -33,14 +33,36 @@
   // ---- the new book -------------------------------------------------------------------
 
   const chosen = () => pieces.filter(p => p.on);
-  const poemOf = (p) => ({ title: p.title, author: $('author').value.trim(), lines: p.lines });
+  const poemOf = (p) => ({ title: p.title, author: $('author').value.trim(), lines: p.lines, original: p.keep ? p.original : undefined });
   const bookTitle = () => $('title').value.trim() || (chosen().length === 1 ? chosen()[0].title : 'Poems');
-  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look() });
+  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('author').value.trim()) });
 
   // ---- preview ------------------------------------------------------------------------
 
   const paper = document.createElement('div'), sheet = paper.attachShadow({ mode: 'open' });
   let coverUrl = '', drawn = 0;
+
+  // A chapter as it is in the book, in a frame where its scripts cannot run.
+  const urls = new Map();   // of its pictures and fonts
+  function asHtml(xhtml) {   // which has no <a/>
+    const from = new DOMParser().parseFromString(`<div xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">${xhtml}</div>`, 'application/xhtml+xml');
+    const to = document.implementation.createHTMLDocument('');
+    to.body.append(to.importNode(from.documentElement, true));
+    return to.body.innerHTML;
+  }
+  function originalFrame({ pages, files }) {
+    const urlOf = (f) => urls.get(f) || urls.set(f, URL.createObjectURL(new Blob([f.data], { type: f.type }))).get(f);
+    const byName = new Map(files.map(f => [f.name, f]));
+    const linked = (text) => text.replace(/(["']|&quot;)(original-\d+\.\w+)\1/g, (m, q, name) => (byName.has(name) ? q + urlOf(byName.get(name)) + q : m));
+    const css = files.filter(f => f.type === 'text/css').map(f => linked(f.data)).join('\n').replace(/<\//g, '<\\/');
+    const frame = document.createElement('iframe');
+    frame.title = 'Preview of the original';
+    frame.setAttribute('sandbox', 'allow-same-origin');
+    frame.srcdoc = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:">` +
+      `<style>body { margin: 0; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } img, svg { max-width: 100%; height: auto; } a { pointer-events: none; }</style><style>${css}</style>` +
+      asHtml(linked(pages.map(p => p.html).join('\n')));
+    return frame;
+  }
 
   // the pages to leaf through: the cover and the ticked poems
   const pages = () => [...(chosen().length ? [null] : []), ...chosen()];
@@ -52,7 +74,11 @@
     for (const p of pieces) p.li.classList.toggle('current', p === current);
     showFold();
     clearTimeout(drawn);
-    if (current) {
+    $('keep').disabled = !current;
+    $('keep').checked = !!current?.keep;
+    if (current?.keep) {
+      if ($('screen').firstChild !== current.frame) $('screen').replaceChildren(current.frame ||= originalFrame(current.original));
+    } else if (current) {
       const { css, html } = preview(poemOf(current), look());
       // the reader adds half a line below a stanza, unless its Extra Paragraph Spacing is off
       sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end { padding-bottom: 0.65em; }</style>${html}`;
@@ -79,6 +105,17 @@
   const leaf = (by) => { const list = pages(), to = list.indexOf(current) + by; if (to in list) { current = list[to]; show(); (current?.li.hidden ? fold.li : current?.li)?.scrollIntoView({ block: 'nearest' }); } };
   $('back').onclick = () => leaf(-1);
   $('next').onclick = () => leaf(1);
+  $('keep').onchange = async () => {
+    const p = current, keep = $('keep').checked;
+    try {
+      if (keep) p.original ||= await book.keep(p.place);
+      p.keep = keep;
+      p.update();
+    } catch (e) {
+      say(`Could not keep ${p.title} as it is: ${e.message}`, true);
+    }
+    show();
+  };
 
   // ---- the list of poems --------------------------------------------------------------
 
@@ -89,12 +126,12 @@
     tick.setAttribute('aria-label', `Include ${p.title}`);
     title.textContent = p.title;
     open.type = 'button';
-    count.textContent = plural(p.count, 'line');
     open.append(title, count);
     li.append(tick, open);
     p.li = li;
     p.update = () => {
       tick.checked = p.on;
+      count.textContent = p.keep ? 'unchanged' : plural(p.count, 'line');
       li.classList.toggle('off', !p.on);
     };
     tick.onchange = () => { p.on = tick.checked; p.update(); show(true); };
@@ -143,12 +180,12 @@
   }
 
   function divide() {
-    pieces = book.split($('mode').value).map(({ title, lines, count, likely }, at) => ({ title, lines, count, on: likely, at, key: Math.random() }));
+    pieces = book.split($('mode').value).map(({ title, lines, count, place, likely }, at) => ({ title, lines, count, place, keep: false, on: likely, at, key: Math.random() }));
     pieces.forEach(addRow);
     findFold();
     current = null;
     $('hint').textContent = pieces.length
-      ? 'Pages at the start and end of the book that do not look like poems are not ticked. Click one to check it. If poems are cut or run together, divide the book another way.'
+      ? 'Pages at the start and end of the book that do not look like poems are not ticked. Click one to check it, or to leave it as it is in the book. If poems are cut or run together, divide the book another way.'
       : 'Nothing found this way. Divide the book another way.';
     sort();
   }
@@ -176,6 +213,8 @@
     try {
       const next = await readEpub(await file.arrayBuffer(), (i, n) => say(`Reading part ${i} of ${n}…`));
       book = next;
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
       $('mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
       $('title').value = book.title;
       $('author').value = book.author;

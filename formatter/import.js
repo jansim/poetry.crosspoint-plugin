@@ -55,8 +55,9 @@
       }
     }
     const spine = all(opf, 'itemref').map(r => items.get(r.getAttribute('idref'))).filter(i => i && i !== nav).map(path).filter(f => files.has(f));
+    const types = new Map([...items.values()].map(i => [path(i), i.getAttribute('media-type')]));
     return {
-      title: clean(all(opf, 'title')[0]?.textContent || ''), author: clean(all(opf, 'creator')[0]?.textContent || ''),
+      opf, types, title: clean(all(opf, 'title')[0]?.textContent || ''), author: clean(all(opf, 'creator')[0]?.textContent || ''),
       files, text, toc, spine,
     };
   }
@@ -87,12 +88,21 @@
       '\nhtml, body { width: auto !important; height: auto !important; }';
   }
 
-  function readLines(frame, page, css, anchors) {
+  // The nodes below a and b, which are alike, in pairs.
+  function* pairs(a, b) {
+    const walk = (n) => n.ownerDocument.createTreeWalker(n), x = walk(a), y = walk(b);
+    while (x.nextNode() && y.nextNode()) yield [x.currentNode, y.currentNode];
+  }
+
+  function readLines(frame, page, css, anchors, untouched) {
     const doc = frame.contentDocument, view = frame.contentWindow, lines = [];
+    const source = new Map(page.body ? pairs(page.body, untouched.body) : []), shown = new Map();
     for (const e of page.querySelectorAll(DROP)) e.remove();
     for (const img of page.querySelectorAll('img')) {   // a drop cap can be a picture
       const alt = (img.getAttribute('alt') || '').trim();
-      img.replaceWith(alt.length === 1 ? alt : '');
+      const text = page.createTextNode(alt.length === 1 ? alt : '');
+      source.set(text, source.get(img));
+      img.replaceWith(text);
     }
     const style = doc.createElement('style');
     style.textContent = css;
@@ -101,6 +111,7 @@
       for (const a of ['class', 'id', 'style']) from?.hasAttribute(a) ? to.setAttribute(a, from.getAttribute(a)) : to.removeAttribute(a);
     }
     doc.body.replaceChildren(...[...(page.body?.childNodes || [])].map(n => doc.importNode(n, true)));
+    if (page.body) for (const [from, to] of pairs(page.body, doc.body)) shown.set(to, source.get(from));
 
     let runs = [], hr = false, pageBreak = false, toc = anchors.get(''), blocks = 0;
     const rectAt = (node, i) => {
@@ -131,7 +142,7 @@
           bold: seen.every(r => +view.getComputedStyle(r.node.parentElement).fontWeight >= 600),
           heading: first.node.parentElement.closest('h1,h2,h3,h4,h5,h6')?.localName || '',
           named: /title|head(?:ing|er)?(?![a-z])/i.test(block.getAttribute('class') || ''),
-          link: seen.every(r => r.node.parentElement.closest('a[href]')), toc, hr, pageBreak,
+          link: seen.every(r => r.node.parentElement.closest('a[href]')), toc, hr, pageBreak, node: shown.get(first.node),
         });
         toc = undefined;
         hr = pageBreak = false;
@@ -189,12 +200,14 @@
       await ready;
       if (!frame.contentDocument) throw new Error('this page is in a sandbox, which keeps it from laying out the book: open it in a tab of its own');
       const lines = [];
+      book.pages = [];   // as they are in the book
       for (const [i, name] of book.spine.entries()) {
         onProgress(i + 1, book.spine.length);
-        const page = parsePage(await book.text(name)), css = await pageCss(book, name, page);
-        const found = readLines(frame, page, css, book.toc.get(name) || new Map());
+        const page = parsePage(await book.text(name)), css = await pageCss(book, name, page), untouched = page.cloneNode(true);
+        const found = readLines(frame, page, css, book.toc.get(name) || new Map(), untouched);
+        book.pages.push(untouched);
         if (found.length) found[0].file = true;
-        for (const l of found) { delete l.block; lines.push(l); }
+        for (const l of found) { delete l.block; lines.push(Object.assign(l, { part: i })); }
       }
       return lines;
     } finally {
@@ -262,14 +275,21 @@
       }[mode];
       if (begins && (poem.lines.length || (l.toc && mode !== 'titles' && poem.titles.length))) start();
       if (begins && l.toc) poem.toc = l.toc;
+      poem.first ||= l;
+      poem.last = l;
       if (title && !section && !poem.lines.length) poem.titles.push(l);
       else poem.lines.push(section ? { ...l, section } : l);
     });
     let whole = '';   // the title above "Part I", "Part II"
     const found = [];
-    for (const p of poems) {
+    for (const [i, p] of poems.entries()) {
       if (!p.lines.length) { whole = nameOf(p); continue; }
-      const done = finish(p, normal);
+      const done = finish(p, normal), before = poems[i - 1]?.last, after = poems[i + 1]?.first;
+      // where it is in the book; from and to are null at the start and end of a file
+      done.place = {
+        first: p.first.part, last: p.last.part,
+        from: before?.part === p.first.part ? p.first.node : null, to: after?.part === p.last.part ? after.node : null,
+      };
       if (/^(?:part|book|canto|section|chapter)\s+\w+$/i.test(done.title)) { if (whole) done.title = `${whole}: ${done.title}`; }
       else whole = '';
       found.push(done);
@@ -331,13 +351,205 @@
     return { title, lines: out, count: lines.length, likely };
   }
 
-  // The poems of an EPUB (an ArrayBuffer). split(mode) divides it again.
+  // ---- what is kept of the book ---------------------------------------------------------
+
+  // The metadata as it was, for epub.js, except for the title and poet if they were changed.
+  function keepMetadata(opf, title, author) {
+    const root = opf.documentElement, old = all(opf, 'metadata')[0];
+    if (!old) return undefined;
+    const DC = 'http://purl.org/dc/elements/1.1/', OPF = 'http://www.idpf.org/2007/opf';
+    const meta = old.cloneNode(true), version = /^3/.test(root.getAttribute('version')) ? '3.0' : '2.0';
+    const dc = (name) => [...meta.getElementsByTagNameNS(DC, name)];
+    const refining = (e) => all(meta, 'meta').filter(m => e.id && m.getAttribute('refines') === '#' + e.id);
+    const add = (name, text) => {
+      const e = opf.createElementNS(DC, 'dc:' + name);
+      e.textContent = text;
+      (dc('title')[0]?.parentNode || meta).append(e, '\n');
+      return e;
+    };
+    for (const [name, text] of [['title', title], ['creator', author]]) {
+      const e = dc(name)[0];
+      if (clean(e?.textContent || '') === text) continue;
+      if (e) for (const m of refining(e)) m.remove();   // such as how to sort the old name
+      if (e && !text) { e.remove(); continue; }
+      if (e) { e.textContent = text; e.removeAttributeNS(OPF, 'file-as'); } else if (text) add(name, text);
+      for (const m of all(meta, 'meta')) if (m.getAttribute('name') === `calibre:${name === 'title' ? 'title' : 'author'}_sort`) m.remove();
+    }
+    // what is about files or a page layout that the new book does not have
+    for (const m of all(meta, 'meta')) {
+      const property = m.getAttribute('property') || '';
+      if (m.getAttribute('name') === 'cover' || /^(?:rendition:|media:)/.test(property)) m.remove();
+    }
+    for (const l of all(meta, 'link')) if (!/^https?:/i.test(l.getAttribute('href') || '')) l.remove();
+    for (const m of all(meta, 'meta')) {
+      const refines = m.getAttribute('refines');
+      if (refines && !(refines[0] === '#' && [...meta.querySelectorAll('[id]')].some(e => e.id === refines.slice(1)))) m.remove();
+    }
+    if (!dc('language').length) add('language', 'en');
+    const uid = dc('identifier').find(e => e.id && e.id === root.getAttribute('unique-identifier'));
+    const attributes = [...root.attributes].filter(a => /^(?:prefix|xml:lang|dir)$/.test(a.name) && (version === '3.0' || a.name === 'xml:lang'))
+      .map(a => `${a.name}="${a.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}"`);
+    return {
+      version, uid: uid && clean(uid.textContent),
+      attributes: [`unique-identifier="${uid ? uid.id.replace(/["&<]/g, '') : 'typeset-id'}"`, ...attributes].join(' '),
+      metadata: (cover, id, now) => {
+        if (!uid) { const e = dc('identifier').find(d => d.id === 'typeset-id') || add('identifier', id); e.id = 'typeset-id'; e.textContent = id; }
+        const put = (attribute, value, set) => {
+          let m = all(meta, 'meta').find(e => e.getAttribute(attribute) === value && !e.hasAttribute('refines'));
+          if (!m) { m = opf.createElementNS(OPF, 'meta'); m.setAttribute(attribute, value); meta.append(m, '\n'); }
+          set(m);
+        };
+        put('name', 'cover', m => m.setAttribute('content', cover));
+        if (version === '3.0') put('property', 'dcterms:modified', m => { m.textContent = now.toISOString().slice(0, 19) + 'Z'; });
+        return new XMLSerializer().serializeToString(meta).replace(/<(\/?)opf:/g, '<$1');   // the default namespace, and what readers expect
+      },
+    };
+  }
+
+  // Takes chapters out of the book as they are, with their pictures, fonts and styles.
+  function createKeeper(book) {
+    const names = new Map(), sheets = new Map(), XLINK = 'http://www.w3.org/1999/xlink';
+    let locked;   // files the book scrambles, which are fonts
+
+    async function resource(name, files) {
+      if (!locked) {
+        locked = new Set();
+        if (book.files.has('META-INF/encryption.xml')) {
+          const doc = new DOMParser().parseFromString(await book.text('META-INF/encryption.xml'), 'application/xml');
+          for (const c of all(doc, 'CipherReference')) locked.add(resolve('', c.getAttribute('URI') || '')[0]);
+        }
+      }
+      if (!book.files.has(name) || locked.has(name)) return null;
+      if (!names.has(name)) {
+        const ending = (name.match(/\.(\w{1,5})$/)?.[1] || 'bin').toLowerCase();
+        names.set(name, { name: `original-${names.size + 1}.${ending}`, data: await book.files.get(name)(), type: book.types.get(name) || 'application/octet-stream' });
+      }
+      files.add(names.get(name));
+      return names.get(name).name;
+    }
+
+    async function replaceAll(text, pattern, by) {
+      const found = await Promise.all([...text.matchAll(pattern)].map(m => by(...m)));
+      return text.replace(pattern, () => found.shift());
+    }
+    const URLS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*))\s*\)/gi;
+    const urls = (css, from, files) => replaceAll(css, URLS, async (m, a, b, c) => {
+      const href = (a ?? b ?? c).trim();
+      if (/^data:/i.test(href)) return m;
+      const name = /^[a-z][\w+.-]*:|^\/\//i.test(href) ? null : await resource(resolve(from, href)[0], files);
+      return name ? `url("${name}")` : 'none';
+    });
+    async function sheet(css, from, files, seen = []) {
+      css = await replaceAll(css.replace(/\/\*[\s\S]*?\*\//g, ''), /@import\s+(?:url\()?\s*["']?([^"')\s;]+)["']?\s*\)?[^;]*;/gi, async (m, href) => {
+        const name = resolve(from, href)[0];
+        return book.files.has(name) && !seen.includes(name) ? sheet(await book.text(name), name, files, [...seen, name]) : '';
+      });
+      return urls(css, from, files);
+    }
+
+    // The rules, for the elements inside .scope only; that element stands for the body.
+    function limit(css, scope) {
+      const parsed = new CSSStyleSheet();
+      parsed.replaceSync(css);
+      const one = (s) => {
+        const inside = s.trim().replace(/^(?:html|:root)(?![\w-])[^\s>]*\s*>?\s*(?=\S)/i, '');
+        if (/^(?:html|:root)(?![\w-])/i.test(inside)) return `.${scope}`;
+        return /^body(?![\w-])/i.test(inside) ? inside.replace(/^body/i, `.${scope}`) : `.${scope} ${inside}`;
+      };
+      const write = (rules) => [...rules].map((r) => {
+        if (r instanceof CSSStyleRule) return `${r.selectorText.split(/,(?![^(]*\))/).map(one).join(', ')} { ${r.style.cssText} }\n`;
+        if (r instanceof CSSFontFaceRule) return r.cssText + '\n';
+        return r instanceof CSSGroupingRule && !(r instanceof (root.CSSPageRule || Function)) ? `${r.cssText.slice(0, r.cssText.indexOf('{'))}{\n${write(r.cssRules)}}\n` : '';
+      }).join('');
+      return write(parsed.cssRules);
+    }
+
+    const blank = (n) => !n.textContent.trim() && !(n.nodeType === 1 && (/^(?:img|svg|hr|br)$/.test(n.localName) || n.querySelector('img, svg, hr, br')));
+    // Out of all the elements that begin with the node.
+    function outermost(node, body) {
+      for (;;) {
+        for (let s = node.previousSibling; s; s = s.previousSibling) if (s.nodeType !== 8 && !blank(s)) return node;
+        if (node.parentNode === body) return node;
+        node = node.parentNode;
+      }
+    }
+
+    // One file's part of a chapter, as {html, css}.
+    async function cut(name, page, from, to, files) {
+      const { body } = page, range = page.createRange(), wrap = page.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+      range.selectNodeContents(body);
+      if (from) range.setStartBefore(outermost(from, body));
+      if (to) range.setEndBefore(outermost(to, body));
+      let part = range.cloneContents(), above = range.commonAncestorContainer;
+      for (; above !== body; above = above.parentNode) {
+        if (above.nodeType !== 1) continue;
+        const copy = above.cloneNode(false);
+        copy.append(part);
+        part = copy;
+      }
+      wrap.append(part);
+
+      let css = '';
+      for (const e of page.querySelectorAll('link[rel~="stylesheet"], style')) {
+        if (e.localName === 'style') { css += await sheet(e.textContent, name, files) + '\n'; continue; }
+        const file = resolve(name, e.getAttribute('href') || '')[0];
+        if (book.files.has(file)) css += await sheet(await book.text(file), file, files) + '\n';
+      }
+      if (!sheets.has(css)) {
+        const scope = `original-${sheets.size + 1}`;
+        sheets.set(css, { scope, file: { name: `${scope}.css`, data: limit(css, scope), type: 'text/css' } });
+      }
+      const { scope, file } = sheets.get(css);
+      files.add(file);
+      for (const a of body.attributes) if (/^(?:id|style|dir|lang)$/.test(a.name)) wrap.setAttribute(a.name, a.value);
+      wrap.className = `${scope} ${body.getAttribute('class') || ''}`.trim();
+      const lang = [body, page.documentElement].map(e => e.getAttribute('lang') || e.getAttribute('xml:lang')).find(Boolean);
+      if (lang) wrap.setAttribute('lang', lang);
+
+      // no scripts, and nothing from outside the book
+      for (const e of wrap.querySelectorAll('script,style,link,meta,base,iframe,object,embed,video,audio,source,form')) e.remove();
+      const ids = new Set([...wrap.querySelectorAll('[id], a[name]')].flatMap(e => [e.id, e.getAttribute('name')]));
+      for (const e of [wrap, ...wrap.querySelectorAll('*')]) {
+        for (const a of [...e.attributes]) {
+          if (/^on|^srcset$/i.test(a.name) || (a.name.includes(':') && !a.namespaceURI && !/^epub:/.test(a.name))) e.removeAttributeNode(a);
+        }
+        if (e.hasAttribute('style')) e.setAttribute('style', await urls(e.getAttribute('style'), name, files));
+        if (e.localName === 'a') {
+          for (const a of [...e.attributes].filter(t => t.localName === 'href')) {
+            const [target, id] = resolve(name, a.value);
+            if (/^(?:https?|mailto):/i.test(a.value)) continue;
+            if (target === name && id && ids.has(id)) a.value = '#' + encodeURIComponent(id); else e.removeAttributeNode(a);
+          }
+        } else if (/^(?:img|image)$/.test(e.localName)) {
+          const a = e.getAttributeNode('src') || e.getAttributeNodeNS(XLINK, 'href') || e.getAttributeNode('href');
+          if (a && /^data:/i.test(a.value)) continue;
+          const picture = a && !/^[a-z][\w+.-]*:|^\/\//i.test(a.value) && await resource(resolve(name, a.value)[0], files);
+          if (picture) a.value = picture; else e.remove();
+        }
+      }
+      return { html: new XMLSerializer().serializeToString(wrap), css: file.name };
+    }
+
+    return async ({ first, last, from, to }) => {
+      const files = new Set(), pages = [];
+      for (let i = first; i <= last; i++) {
+        pages.push(await cut(book.spine[i], book.pages[i], i === first ? from : null, i === last ? to : null, files));
+      }
+      return { pages, files: [...files] };
+    };
+  }
+
+  // The poems of an EPUB (an ArrayBuffer). split(mode) divides it again, keep(place) gives a
+  // chapter as it was, and metadata(title, poet) the book's; both are for epub.js.
   async function readEpub(buffer, onProgress) {
     const book = await openBook(buffer), found = await layOut(book, onProgress);
     // the poet's name below each title is not a line of the poem: epub.js adds it again
     const isPoet = (l) => !!book.author && same(l.text.replace(/^by\s+/i, ''), book.author) && !(l.heading || l.toc || l.hr || l.pageBreak || l.file);
     const lines = found.filter(l => !isPoet(l));
-    return { title: book.title, author: book.author, split: (mode) => split(lines, mode).map(p => ({ ...p, author: book.author })) };
+    return {
+      title: book.title, author: book.author, keep: createKeeper(book), metadata: (title, author) => keepMetadata(book.opf, title, author),
+      split: (mode) => split(lines, mode).map(p => ({ ...p, author: book.author })),
+    };
   }
 
   root.PoetryImport = { readEpub, MODES };
