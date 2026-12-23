@@ -11,12 +11,16 @@ CrossPoint.registerPlugin(async (container, api) => {
   container.innerHTML = `
     <style>
       .poetry label { display: block; margin: 12px 0 4px; color: var(--label-color); }
-      .poetry input, .poetry select, .poetry textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--card-bg); color: var(--font-color); font: inherit; }
+      .poetry input, .poetry select, .poetry textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: 6px; background-color: var(--card-bg); color: var(--font-color); font: inherit; }
       .poetry textarea { min-height: 11em; white-space: pre; overflow-x: auto; }
       .poetry .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
       .poetry .bar > select { flex: 0 1 9em; width: auto; }
       .poetry .bar > select[data-id="import-mode"] { flex-basis: 17em; }
       .poetry .bar > input { flex: 1 1 12em; width: auto; min-width: 0; }
+      .poetry .fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+      .poetry .fields > label { flex: 1 1 10em; margin: 0; }
+      .poetry .fields > label[hidden] { display: none; }
+      .poetry .fields input, .poetry .fields select { display: block; margin-top: 4px; }
       .poetry ul, .poetry ol { margin: 0; padding: 0; list-style: none; }
       .poetry .found, .poetry .book { max-height: 20em; overflow-y: auto; }
       .poetry li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
@@ -38,14 +42,16 @@ CrossPoint.registerPlugin(async (container, api) => {
     <div class="poetry">
       <h2>Poetry</h2>
       <h3>Random poems</h3>
+      <p>Puts a book of random poems on the reader, to read offline. New poems replace the old ones, but your favorites are kept.</p>
+      <form data-id="random-form">
+        <div class="fields">
+          <label>Number of poems<input data-id="count" type="number" min="1" max="100" value="30" required></label>
+          <label>Max. lines per poem<input data-id="length" type="number" min="1" max="1000" value="250" required></label>
+          <label data-id="source-field" hidden>Taken from<select data-id="source"></select></label>
+        </div>
+        <div class="bar"><button class="action-btn" type="submit" data-id="refresh" disabled>Get new poems</button></div>
+      </form>
       <p class="poetry-msg" data-id="random-status" role="status">Reading your bookmarks…</p>
-      <div class="bar">
-        <button class="action-btn" type="button" data-id="refresh" disabled>Refresh</button>
-        <select data-id="source" aria-label="Draw from"><option value="">From PoetryDB</option></select>
-        <select data-id="length" aria-label="Length">
-          <option value="40">Up to 40 lines</option><option value="100">Up to 100 lines</option><option value="250" selected>Up to 250 lines</option>
-        </select>
-      </div>
       <h3>Favorites</h3>
       <div class="bar">
         <select data-id="order" aria-label="Sort by"><option value="new">Newest first</option><option value="author">By poet</option><option value="title">By title</option></select>
@@ -166,13 +172,13 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   // Up to count random poems. Some on PoetryDB are as long as a book, too large for the
   // reader to relay, so this looks at the lengths first and gets only those that fit.
-  async function drawPoems(count, maxLines) {
-    const wanted = (await query('random/60/title,author,linecount')).filter(p => +p.linecount <= maxLines).slice(0, count);
+  async function drawPoems(count, maxLines, drawn) {
+    const wanted = (await query('random/200/title,author,linecount')).filter(p => +p.linecount <= maxLines).slice(0, count);
     const poems = [];
     let failed = null;
     await Promise.all(Array.from({ length: 4 }, async () => {   // a few at a time
       for (let p; (p = wanted.shift());) {
-        try { poems.push(await loadPoem(p)); } catch (e) { failed = e; }
+        try { poems.push(await loadPoem(p)); drawn(); } catch (e) { failed = e; }
       }
     }));
     if (!poems.length && failed) throw failed;
@@ -215,13 +221,21 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (failed) say(id, failed, true);
   }
 
+  let settingsShown = false;
   function showLibrary() {
+    const { settings } = library;
+    if (settings && !settingsShown) {   // once, to keep what is typed later
+      $('count').value = settings.count;
+      $('length').value = settings.maxLines;
+    }
+    settingsShown = true;
     const all = library.poems(), words = $('filter').value.trim().toLowerCase(), source = library.source;
     const at = library.random && new Date(library.random.at).toLocaleDateString();
     say('random-status', library.random
-      ? `${library.random.count} random poems on the reader since ${at}, and ${all.length} favorite${all.length === 1 ? '' : 's'}. Refresh replaces the random ones and keeps the favorites.`
-      : `Refresh puts ${library.RANDOM_COUNT} random poems on the reader, to read offline as “Random Poems”.`);
-    $('source').replaceChildren(new Option('From PoetryDB', ''), ...(source ? [new Option(`From ${source}`, source, true, true)] : []));
+      ? `On the reader: ${library.random.count} poem${library.random.count === 1 ? '' : 's'} in “Random Poems”, from ${at}.`
+      : 'No random poems on the reader yet.');
+    $('source').replaceChildren(new Option('PoetryDB', ''), ...(source ? [new Option(source, source, true, true)] : []));
+    $('source-field').hidden = !source;
 
     const by = {
       new: (a, b) => b.since - a.since,
@@ -245,10 +259,15 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   $('order').onchange = showLibrary;
   $('filter').oninput = showLibrary;
-  $('refresh').onclick = () => withLibrary('random-status', 'Getting new poems…', () => library.refresh({
-    maxLines: +$('length').value,
-    draw: (count) => drawPoems(count, +$('length').value),
-  }));
+  $('random-form').onsubmit = (e) => {
+    e.preventDefault();
+    if ($('refresh').disabled) return;
+    const count = +$('count').value, maxLines = +$('length').value;
+    let n = 0;
+    withLibrary('random-status', 'Getting new poems…', () => library.refresh({
+      count, maxLines, draw: (wanted) => drawPoems(wanted, maxLines, () => say('random-status', `Getting new poems… ${++n}`)),
+    }));
+  };
   $('source').onchange = () => withLibrary('random-status', 'Saving…', () => library.chooseSource($('source').value));
 
   // ---- lists ----------------------------------------------------------------------
@@ -405,7 +424,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     $('import').hidden = true;
     say('import-status', 'Saving…');
     await withLibrary('random-status', 'Saving…', () => library.chooseSource(imported.title || 'your book', poems));
-    say('import-status', library.source ? `Refresh, at the top, now draws from the ${poems.length} poems of “${library.source}”.` : 'Not saved.', !library.source);
+    say('import-status', library.source ? `“Get new poems”, at the top, now draws from the ${poems.length} poems of “${library.source}”.` : 'Not saved.', !library.source);
   };
   $('import-add').onclick = () => {
     const author = $('import-author').value.trim(), added = found.filter(f => f.tick.checked);

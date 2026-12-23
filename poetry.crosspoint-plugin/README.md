@@ -4,9 +4,9 @@ Reads poems as verse: every line break, indent and stanza is kept, a line too lo
 
 RANDOM POEMS AND FAVORITES
 1. Open File Transfer on the reader, go to its address in a browser, and find Poetry on the Plugins page.
-2. Press Refresh. It puts 30 random poems on the reader as "Random Poems" in the Poetry folder, to read offline. None is longer than 250 lines; you can choose a lower limit.
+2. Under "Random poems", choose how many you want (up to 100) and how many lines the longest may have, then press "Get new poems". They are in the Poetry folder as "Random Poems", to read offline. The page remembers your choice.
 3. While reading, bookmark a poem to make it a favorite. Remove its bookmark in "Favorite Poems" to drop it. The page above has a button that lets you bookmark by holding Select.
-4. Next time you open that page, it reads your bookmarks and lists your favorites, where you can also remove them. Favorites stay on the reader as "Favorite Poems". Refresh replaces the other random poems with 30 new ones.
+4. Next time you open that page, it reads your bookmarks and lists your favorites, where you can also remove them. Favorites stay on the reader as "Favorite Poems". "Get new poems" replaces the other random poems.
 To draw from a book of your own, drop its EPUB on the page and press "Draw random poems from these".
 Favorites also work in the other books made here. They are kept in Poetry/library.json: do not delete it.
 

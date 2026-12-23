@@ -4,7 +4,7 @@
 //
 // On the card, in /Poetry:
 //   library.json          every favorite with its text, and which spine items of
-//                         each book had a bookmark when last read
+//                         each book had a bookmark when last read; also the settings
 //   Favorite Poems.epub   all favorites, rebuilt when they change
 //   Random Poems.epub     replaced by each refresh
 //   random-source.json    the poems of the EPUB to draw from, if one was chosen
@@ -13,7 +13,6 @@
   const FOLDER = '/Poetry';
   const LIBRARY = 'library.json', SOURCE = 'random-source.json';
   const FAVORITES = 'Favorite Poems.epub', RANDOM = 'Random Poems.epub';
-  const RANDOM_COUNT = 30;
   const MARKS = '/.crosspoint/bookmarks';
   const MARKS_LIMIT = 48000;   // the reader loads no more than 50,000 bytes of bookmarks
 
@@ -183,34 +182,35 @@
       return out;
     };
 
-    // Replaces the random poems. draw(count) gives up to count random poems, and is called
-    // until there are enough that are new and not longer than maxLines.
-    async function refresh({ maxLines, draw }) {
+    // Replaces the random poems with count others. draw(n) gives up to n random poems, and is
+    // called until there are enough that are new and not longer than maxLines.
+    async function refresh({ count, maxLines, draw }) {
       const picked = new Map(), spare = new Map(), seen = new Set(lib.seen);
       let source = null;
       if (lib.source) {
         source = await readJson(`${FOLDER}/${SOURCE}`);
         if (!source) throw new Error('the chosen book is no longer on the card');
       }
-      for (let round = 0; round < (source ? 1 : 8) && picked.size < RANDOM_COUNT; round++) {
-        for (const p of source ? shuffled(source.poems) : await draw(RANDOM_COUNT - picked.size)) {
+      for (let round = 0; round < (source ? 1 : 8) && picked.size < count; round++) {
+        for (const p of source ? shuffled(source.poems) : await draw(count - picked.size)) {
           const id = idOf(p);
-          if (picked.size === RANDOM_COUNT) break;
+          if (picked.size === count) break;
           // favorites have their own book
           if (picked.has(id) || lib.poems[id] || p.lines.filter(l => l.trim()).length > maxLines) continue;
           (seen.has(id) ? spare : picked).set(id, p);
         }
       }
       // once everything has been shown, start again
-      for (const [id, p] of spare) if (picked.size < RANDOM_COUNT && !picked.has(id)) picked.set(id, p);
+      for (const [id, p] of spare) if (picked.size < count && !picked.has(id)) picked.set(id, p);
       if (!picked.size) throw new Error('no poems of this length found');
       const { bytes } = typeset({
         title: 'Random Poems', poems: [...picked.values()],
-        end: 'That was the last one. For new poems, open File Transfer and press Refresh in the Poetry card of the Plugins page. Poems you bookmarked move to Favorite Poems.',
+        end: 'That was the last one. For new poems, open File Transfer and press Get new poems in the Poetry card of the Plugins page. Poems you bookmarked move to Favorite Poems.',
       });
       await forget(RANDOM);
       await put(RANDOM, bytes, true);
       lib.seen = [...lib.seen.filter(id => !picked.has(id)), ...picked.keys()];
+      lib.settings = { count, maxLines };
       lib.random = { count: picked.size, at: Date.now() };
       await save();
     }
@@ -230,7 +230,6 @@
     };
 
     return {
-      RANDOM_COUNT,
       sync: () => run(),
       setFavorite: (poem, on) => run(async () => { setFavorite(poem, on); await save(); }),
       refresh: (options) => run(() => refresh(options)),
@@ -251,6 +250,7 @@
       }),
       poems: () => Object.values(lib ? lib.poems : {}),
       get source() { return lib ? lib.source : ''; },
+      get settings() { return lib && lib.settings; },   // of the last refresh
       get random() { return lib && lib.random; },
     };
   }
