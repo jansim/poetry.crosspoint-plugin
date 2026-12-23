@@ -7,7 +7,6 @@ RANDOM POEMS AND FAVORITES
 2. Press Refresh. It puts 30 random poems on the reader as "Random Poems" in the Poetry folder, to read offline. None is longer than 250 lines; you can choose a lower limit.
 3. While reading, bookmark a poem to make it a favorite. Remove its bookmark in "Favorite Poems" to drop it. The page above has a button that lets you bookmark by holding Select.
 4. Next time you open that page, it reads your bookmarks and lists your favorites, where you can also remove them. Favorites stay on the reader as "Favorite Poems". Refresh replaces the other random poems with 30 new ones.
-To draw from a book of your own, drop its EPUB on the page and press "Draw random poems from these".
 Favorites also work in the other books made here. They are kept in Poetry/library.json: do not delete it.
 
 MAKE A BOOK (best looking)
@@ -17,7 +16,8 @@ MAKE A BOOK (best looking)
 4. Press "Save to the reader". The book is in the Poetry folder and in the Library.
 
 FIX A BOOK YOU HAVE
-On the same page, drop an EPUB of poems on the Poetry card. It takes the poems out, leaves the book's own typesetting behind, and ticks what looks like a poem. Open one to check its lines. If poems are cut or run together, choose another way to divide the book. Add them, press Shuffle if you want a random order, and save. Your original file is not changed. Copy-protected books cannot be read.
+The Poetry Formatter website takes the poems out of an EPUB, sets them anew and gives you a new EPUB to download: https://simson.io/poetry.crosspoint-plugin/formatter/
+It works without the reader. Copy the new book to the Poetry folder if you want to bookmark favorites in it.
 
 ON THE READER ALONE
 Home > Plugins > Poetry lists poets and random poems over Wi-Fi, and can search titles. A poem is saved to the Poetry folder as a plain text file. It keeps its lines but has no typesetting, and its first line is the word "lines".

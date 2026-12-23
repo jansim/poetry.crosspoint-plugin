@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- nothing can be sent anywhere: the book stays in the browser -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; form-action 'none'; base-uri 'none'">
+<title>Poetry Formatter</title>
+<meta name="description" content="Turns an EPUB of poems into one that reads well on a small e-reader.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%2314161c'/><path d='M19 6a10 10 0 1 0 0 20 12 12 0 0 1 0-20z' fill='%23f3efe4'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Poetry Formatter</h1>
+  <p>Put in an EPUB of poems and get a new one, with every line break, indent and stanza set for a small e-reader.</p>
+</header>
+<main>
+  <label class="drop" id="drop">
+    <input id="file" type="file" accept=".epub,application/epub+zip">
+    <strong id="drop-title">Choose an EPUB, or drop it here</strong>
+    <span>It stays in your browser: nothing is uploaded, and your file is not changed.</span>
+  </label>
+  <p id="status" role="status"></p>
+
+  <div id="work" hidden>
+    <div class="controls">
+      <section>
+        <h2>Book</h2>
+        <div class="fields">
+          <label>Title <input id="title" placeholder="Poems"></label>
+          <label>Poet <input id="author" placeholder="Various poets"></label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Poems</h2>
+        <div class="fields">
+          <label>Divide the book by <select id="mode"></select></label>
+          <label>Order
+            <select id="order">
+              <option value="book">As in the book</option>
+              <option value="shuffle">Shuffled</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="hint"></p>
+        <ol id="poems"></ol>
+        <div class="buttons">
+          <button type="button" id="all">Tick all</button>
+          <button type="button" id="none">Untick all</button>
+          <button type="button" id="again" hidden>Shuffle again</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Formatting</h2>
+        <div class="fields">
+          <label>Text size
+            <select id="size">
+              <option value="0.88">Small (fewer lines run over)</option>
+              <option value="1">The reader's own</option>
+              <option value="1.15">Large</option>
+            </select>
+          </label>
+          <label>Space between stanzas
+            <select id="stanzas"><option value="0.3">Normal</option><option value="0.7">Wide</option></select>
+          </label>
+        </div>
+        <label class="check"><input id="indents" type="checkbox"> Keep the poems' indents</label>
+        <label class="check"><input id="poets" type="checkbox"> Name the poet under each title</label>
+      </section>
+    </div>
+
+    <aside>
+      <div class="screen" id="screen" tabindex="0" aria-label="Preview"></div>
+      <div class="pager">
+        <button type="button" id="back" aria-label="Previous poem">←</button>
+        <span id="where"></span>
+        <button type="button" id="next" aria-label="Next poem">→</button>
+      </div>
+      <button type="button" class="main" id="download">Download EPUB</button>
+      <p class="hint">Line breaks of long lines differ with the reader's font and margins.</p>
+    </aside>
+  </div>
+</main>
+<footer>
+  <p>Made for <a href="https://github.com/crosspoint-reader/crosspoint-reader">CrossPoint</a>, but the result is an ordinary EPUB. On the reader, set Paragraph Alignment to “Book's Style” or “Left”. Copy-protected books cannot be read.</p>
+  <p>To find poems and keep favorites on the reader itself, see the <a href="https://github.com/jansim/poetry.crosspoint-plugin">Poetry plugin</a>.</p>
+</footer>
+<script src="../poetry.crosspoint-plugin/cover.js"></script>
+<script src="../poetry.crosspoint-plugin/epub.js"></script>
+<script src="import.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
