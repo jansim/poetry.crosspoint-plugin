@@ -23,6 +23,6 @@ ON THE READER ALONE
 Home > Plugins > Poetry lists poets and random poems over Wi-Fi, and can search titles. A poem is saved to the Poetry folder as a plain text file. It keeps its lines but has no typesetting, and its first line is the word "lines".
 
 FOR THE BEST PAGE
-Set Paragraph Alignment to "Book's Style" or "Left". The default, Justify, stretches lines that are too long for the screen, and overrules what the book asks for. The setting applies to all books. The plugin changes it only if you press the button for it on its page. A smaller font size or landscape makes fewer lines run over.
+Set Paragraph Alignment to "Book's Style" or "Left". The default, Justify, stretches lines that are too long for the screen, and overrules what the book asks for. The setting applies to all books. The plugin changes it only if you press the button for it on its page, which also switches it back. A smaller font size or landscape makes fewer lines run over.
 
 Poems come from PoetryDB (poetrydb.org), a free collection of mostly older poetry in English.

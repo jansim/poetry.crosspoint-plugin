@@ -62,8 +62,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       <div data-id="favorites" role="tabpanel" aria-label="Favorites" hidden>
         <p>To make a poem a favorite, bookmark it while reading a book made here. Your favorites are on the reader as “Favorite Poems”.</p>
         <div data-id="hold" hidden>
-          <p>A quicker way to bookmark is to hold Select. This would apply to all books.</p>
-          <button class="folder-action-btn" type="button" data-id="hold-fix">Bookmark by holding Select</button>
+          <p data-id="hold-text"></p>
+          <button class="folder-action-btn" type="button" data-id="hold-switch"></button>
         </div>
         <div class="bar" data-id="library-tools" hidden>
           <select data-id="order" aria-label="Sort by"><option value="new">Newest first</option><option value="author">By poet</option><option value="title">By title</option></select>
@@ -122,9 +122,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       </div>
 
       <div class="note" data-id="align" hidden>
-        <p><strong>Long lines may look stretched.</strong> The reader's Paragraph Alignment is set to Justify, which spreads out the words of a line of verse that is too long for the screen. Books made here ask not to be justified, but this setting overrules them.</p>
-        <p>The button sets it to “Book's Style”, so that every book, not only poetry, uses its own alignment. Nothing changes unless you press it, and you can change it back in the reader's settings.</p>
-        <button class="folder-action-btn" type="button" data-id="align-fix">Set to Book's Style</button>
+        <p><strong data-id="align-title"></strong><br><span data-id="align-text"></span></p>
+        <button class="folder-action-btn" type="button" data-id="align-switch"></button>
       </div>
       <p class="poetry-msg" data-id="settings-status" role="status"></p>
     </div>`;
@@ -403,27 +402,55 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   // ---- settings of the reader ---------------------------------------------------------
 
-  async function change(key, value, id, done) {
+  async function change(key, value, show) {
+    say('settings-status', '');
     try {
       const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: value }) });
       if (!r.ok) throw new Error(await r.text());
-      $(id).hidden = true;
-      say('settings-status', done);
+      show(value);
     } catch (e) {
       say('settings-status', `Could not change the setting: ${e.message}`, true);
     }
   }
-  // The reader's alignment setting overrides a book's. 0 is Justify, 4 Book's Style.
-  $('align-fix').onclick = () => change('paragraphAlignment', 4, 'align', 'Paragraph Alignment is now “Book\'s Style”. You can change it back in the reader\'s settings.');
-  // 2 is Bookmark
-  $('hold-fix').onclick = () => change('longPressMenuFunction', 2, 'hold', 'Holding Select now sets a bookmark.');
+
+  // The reader's alignment setting overrules a book's, unless it is Book's Style.
+  // Any other choice than these two does not stretch lines, and is left alone.
+  const JUSTIFY = 0, BOOKS_STYLE = 4;
+  function showAlign(value) {
+    const stretched = value === JUSTIFY;
+    $('align').hidden = !stretched && value !== BOOKS_STYLE;
+    $('align-title').textContent = stretched ? 'Long lines will look stretched' : 'Lines are not stretched';
+    $('align-text').textContent = stretched
+      ? 'Your reader adds space between words to fill each line (“Justify”). Books made here ask it not to, but its Paragraph Alignment setting overrules them. “Book\'s Style” lets each book decide. This affects all your books, and you can switch back here.'
+      : 'Your reader\'s Paragraph Alignment is “Book\'s Style”, so each book decides how its text is aligned. This affects all your books.';
+    $('align-switch').textContent = stretched ? 'Switch to Book\'s Style' : 'Switch back to Justify';
+    $('align-switch').onclick = () => change('paragraphAlignment', stretched ? BOOKS_STYLE : JUSTIFY, showAlign);
+  }
+
+  // What holding Select did before is known only until the page is closed.
+  const BOOKMARK = 2;
+  let heldBefore = null;
+  function showHold(value) {
+    const on = value === BOOKMARK;
+    $('hold').hidden = on && heldBefore === null;
+    $('hold-text').textContent = on
+      ? 'Holding Select now sets a bookmark, in all your books.'
+      : 'Holding Select can set a bookmark, which is quicker than the menu. It replaces what holding Select does now, in all your books.';
+    $('hold-switch').textContent = on ? 'Undo' : 'Bookmark by holding Select';
+    $('hold-switch').onclick = () => {
+      if (!on) heldBefore = value;
+      change('longPressMenuFunction', on ? heldBefore : BOOKMARK, showHold);
+    };
+  }
 
   showBook();
   withLibrary('random-status', 'Reading your bookmarks…', library.sync);
   try {
     const list = await (await fetch('/api/settings?keys=paragraphAlignment,longPressMenuFunction')).json();
-    $('align').hidden = !list.some(s => s.key === 'paragraphAlignment' && s.value === 0);
-    $('hold').hidden = !list.some(s => s.key === 'longPressMenuFunction' && s.value !== 2);
+    for (const { key, value } of list) {
+      if (key === 'paragraphAlignment') showAlign(value);
+      if (key === 'longPressMenuFunction') showHold(value);
+    }
   } catch (e) { /* only a hint */ }
   try {
     const { authors } = await (await fetch(DB + 'author')).json();
