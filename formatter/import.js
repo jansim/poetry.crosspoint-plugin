@@ -57,7 +57,7 @@
     const spine = all(opf, 'itemref').map(r => items.get(r.getAttribute('idref'))).filter(i => i && i !== nav).map(path).filter(f => files.has(f));
     const types = new Map([...items.values()].map(i => [path(i), i.getAttribute('media-type')]));
     return {
-      opf, types, title: clean(all(opf, 'title')[0]?.textContent || ''), author: clean(all(opf, 'creator')[0]?.textContent || ''),
+      opf, opfName, types, title: clean(all(opf, 'title')[0]?.textContent || ''), author: clean(all(opf, 'creator')[0]?.textContent || ''),
       files, text, toc, spine,
     };
   }
@@ -406,6 +406,27 @@
     };
   }
 
+  // The book's own cover, as {ending, data, type}, or null if it has none.
+  async function findCover({ opf, opfName, types, files, text }) {
+    const items = all(opf, 'item'), isPicture = (name) => files.has(name) && /^image\//.test(types.get(name) || '');
+    const path = (i) => i && resolve(opfName, i.getAttribute('href') || '')[0];
+    const named = all(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content');
+    let name = [
+      path(items.find(i => /(?:^|\s)cover-image(?:\s|$)/.test(i.getAttribute('properties') || ''))),
+      named && path(items.find(i => i.getAttribute('id') === named)), named && resolve(opfName, named)[0],
+    ].find(n => n && isPicture(n));
+    if (!name) {   // the picture on the cover page
+      const guide = all(opf, 'reference').find(r => /^cover/i.test(r.getAttribute('type') || ''));
+      const file = [path(guide), named && path(items.find(i => i.getAttribute('id') === named))].find(n => n && files.has(n));
+      const img = file && [...parsePage(await text(file)).querySelectorAll('img, image')][0];
+      const href = img && (img.getAttribute('src') || img.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || img.getAttribute('href') || img.getAttribute('xlink:href'));
+      if (href && isPicture(resolve(file, href)[0])) name = resolve(file, href)[0];
+    }
+    name ||= items.map(path).find(n => isPicture(n) && /(?:^|[^a-z])cover(?![a-z])[^/]*$/i.test(n));
+    if (!name) return null;
+    return { ending: (name.match(/\.(\w{1,5})$/)?.[1] || 'img').toLowerCase(), data: await files.get(name)(), type: types.get(name) };
+  }
+
   // Takes chapters out of the book as they are, with their pictures, fonts and styles.
   function createKeeper(book) {
     const names = new Map(), sheets = new Map(), XLINK = 'http://www.w3.org/1999/xlink';
@@ -540,14 +561,14 @@
   }
 
   // The poems of an EPUB (an ArrayBuffer). split(mode) divides it again, keep(place) gives a
-  // chapter as it was, and metadata(title, poet) the book's; both are for epub.js.
+  // chapter as it was, metadata(title, poet) the book's, and picture is its cover; all are for epub.js.
   async function readEpub(buffer, onProgress) {
     const book = await openBook(buffer), found = await layOut(book, onProgress);
     // the poet's name below each title is not a line of the poem: epub.js adds it again
     const isPoet = (l) => !!book.author && same(l.text.replace(/^by\s+/i, ''), book.author) && !(l.heading || l.toc || l.hr || l.pageBreak || l.file);
     const lines = found.filter(l => !isPoet(l));
     return {
-      title: book.title, author: book.author, keep: createKeeper(book), metadata: (title, author) => keepMetadata(book.opf, title, author),
+      title: book.title, author: book.author, picture: await findCover(book), keep: createKeeper(book), metadata: (title, author) => keepMetadata(book.opf, title, author),
       split: (mode) => split(lines, mode).map(p => ({ ...p, author: book.author })),
     };
   }

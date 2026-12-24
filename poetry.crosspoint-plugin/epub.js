@@ -160,8 +160,8 @@ ${body}</body>
   // its cover, a PNG. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
-  // metadata; both come from import.js.
-  function typeset({ title, poems, end = '', options, source }) {
+  // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from import.js.
+  function typeset({ title, poems, end = '', options, source, picture }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
     const now = new Date();
@@ -193,7 +193,7 @@ ${body}</body>
     const contents = docs.filter(d => !d.more);
     // identifies the content, so the same book keeps its reading position
     const hash = crc32(new TextEncoder().encode(name + docs.map(d => d.body).join(''))), id = 'poetry-' + hash.toString(16);
-    const x = escapeXml;
+    const x = escapeXml, coverFile = `cover.${picture ? picture.ending : 'png'}`;
     const v3 = !source || source.version === '3.0', k = source ? 'typeset-' : '';   // k: the ids in the metadata are not ours
     const properties = (d) => {
       const list = d.css ? ['svg', 'math'].filter(t => new RegExp(`<(?:\\w+:)?${t}[\\s>]`).test(d.body)).map(t => (t === 'math' ? 'mathml' : t)) : [];
@@ -212,7 +212,7 @@ ${source ? source.metadata(`${k}cover`, id, now) : `<metadata xmlns:dc="http://p
 <manifest>
 ${v3 ? `<item id="${k}nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n` : ''}<item id="${k}ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
 <item id="${k}css" href="style.css" media-type="text/css"/>
-<item id="${k}cover" href="cover.png" media-type="image/png"${v3 ? ' properties="cover-image"' : ''}/>
+<item id="${k}cover" href="${coverFile}" media-type="${x(picture ? picture.type : 'image/png')}"${v3 ? ' properties="cover-image"' : ''}/>
 ${[...docs.map((d, i) => `<item id="${k}d${i}" href="${d.file}" media-type="application/xhtml+xml"${properties(d)}/>`),
     ...[...extra.values()].map((f, i) => `<item id="${k}x${i}" href="${f.name}" media-type="${x(f.type)}"/>`)].join('\n')}
 </manifest>
@@ -232,7 +232,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 </ncx>
 `;
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
-    const cover = root.poetryCover({ title: name, author, seed: hash, date: now }, crc32);
+    const cover = picture ? picture.data : root.poetryCover({ title: name, author, seed: hash, date: now }, crc32);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
       ['META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
@@ -240,7 +240,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
       ...(v3 ? [['OEBPS/nav.xhtml', nav]] : []),
       ['OEBPS/toc.ncx', ncx],
       ['OEBPS/style.css', sheet],
-      ['OEBPS/cover.png', cover],
+      ['OEBPS/' + coverFile, cover],
       ...files,
       ...[...extra.values()].map(f => ['OEBPS/' + f.name, f.data]),
     ]);

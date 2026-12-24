@@ -35,7 +35,7 @@
   const chosen = () => pieces.filter(p => p.on);
   const poemOf = (p) => ({ title: p.title, author: $('author').value.trim(), lines: p.lines, original: p.keep ? p.original : undefined });
   const bookTitle = () => $('title').value.trim() || (chosen().length === 1 ? chosen()[0].title : 'Poems');
-  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('author').value.trim()) });
+  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('author').value.trim()), picture: book.picture });
 
   // ---- preview ------------------------------------------------------------------------
 
@@ -87,7 +87,7 @@
       drawn = setTimeout(() => {   // waits for a pause in typing, as it makes the whole book
         const img = new Image(), old = coverUrl;
         img.alt = 'Cover';
-        img.src = coverUrl = URL.createObjectURL(new Blob([make().cover], { type: 'image/png' }));
+        img.src = coverUrl = URL.createObjectURL(new Blob([make().cover], { type: book.picture?.type || 'image/png' }));
         $('screen').replaceChildren(img);
         URL.revokeObjectURL(old);
       }, 150);
