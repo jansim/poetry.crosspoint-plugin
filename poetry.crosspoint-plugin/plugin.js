@@ -480,7 +480,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     $('save').disabled = true;
     say('status', 'Saving…');
     try {
-      const { value } = await library.saveBook(name, makeBook().bytes, () => confirm(`Replace /${FOLDER}/${name}? Its favorites are kept.`));
+      const { value } = await library.saveBook(name, await makeBook().pack(), () => confirm(`Replace /${FOLDER}/${name}? Its favorites are kept.`));
       say('status', value ? `Saved. On the reader, it is in the Library and in the ${FOLDER} folder, as ${name}.` : 'Not saved.');
     } catch (e) {
       say('status', `Could not save: ${e.message}`, true);

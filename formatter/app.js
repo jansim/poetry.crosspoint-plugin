@@ -319,10 +319,10 @@
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
   addEventListener('drop', (e) => { e.preventDefault(); $('drop').classList.remove('over'); open(e.dataTransfer.files[0]); });
 
-  $('download').onclick = () => {
+  $('download').onclick = async () => {
     try {
       const a = document.createElement('a'), name = fileName(bookTitle());
-      a.href = URL.createObjectURL(new Blob([make().bytes], { type: 'application/epub+zip' }));
+      a.href = URL.createObjectURL(new Blob([await make().pack()], { type: 'application/epub+zip' }));
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
