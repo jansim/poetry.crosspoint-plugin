@@ -15,6 +15,9 @@ MAKE A BOOK (best looking)
 3. On the "Make a book" tab, search by poet, title or words, or paste a poem of your own, and add what you like.
 4. Press "Save to the reader". The book is in the Poetry folder and in the Library.
 
+ORNAMENTS
+Below the tabs you can choose a small ornament to end each poem with: stars, leaves, lines or a mix. Every poem gets its own. It applies to your favorites at once, and to the books you make and the random poems you get from then on.
+
 FIX A BOOK YOU HAVE
 The Poetry Formatter website takes the poems out of an EPUB, sets them anew and gives you a new EPUB to download: https://simson.io/poetry.crosspoint-plugin/formatter/
 It works without the reader. Copy the new book to the Poetry folder if you want to bookmark favorites in it.

@@ -21,8 +21,9 @@
   //   stanzas  space below each stanza, in em
   //   indents  whether to keep those of the poems
   //   poets    whether each poem names its poet
-  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true };
-  const styleSheet = ({ size, stanzas }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; }
+  //   ornaments  which kind ends each poem, of those in ornament.js, or 'none'
+  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'none' };
+  const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
 p.line { font-size: ${size}em; }
@@ -31,7 +32,7 @@ p.part { font-variant: small-caps; margin: 0.3em 0 0.1em 0; }
 h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; }
 h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; }
 p.how { font-size: 0.88em; margin-top: 0.8em; padding-left: 0; text-indent: 0; }
-${indentCss}`;
+${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; margin: 0.8em 0 0 0; }\n'}`;
 
   const escapeXml = (s) => String(s)
     .replace(/[^\t\n\r\x20-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
@@ -67,7 +68,8 @@ ${indentCss}`;
   };
   const isPart = (l) => /^(?:[IVXLC]+|\d{1,3})\.?$/.test(l.text);
 
-  function poemBody(poem, { indents, poets }) {
+  // picture is the address of the poem's ornament, if it has one.
+  function poemBody(poem, { indents, poets }, picture) {
     let html = `<h1>${escapeXml(tidy(poem.title))}</h1>\n`;
     if (poets && tidy(poem.author)) html += `<p class="poet">${escapeXml(tidy(poem.author))}</p>\n`;
     for (let s of stanzas(poem.lines)) {
@@ -77,6 +79,8 @@ ${indentCss}`;
       }
       if (s.length) html += `<div class="stanza">\n${s.map(l => (indents ? l : { ...l, indent: 0 })).map(verseLine).join('')}</div>\n`;
     }
+    // no text for it: the reader would print that if its pictures are turned off
+    if (picture) html += `<div class="ornament"><img src="${picture}" alt=""/></div>\n`;
     return html;
   }
 
@@ -99,6 +103,13 @@ ${body}</body>
     let c = 0xFFFFFFFF;
     for (const b of data) c = CRC[(c ^ b) & 0xFF] ^ (c >>> 8);
     return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // The ornament of a poem, a PNG, which depends on its words only; null for none.
+  function ornamentOf(poem, { ornaments }) {
+    if (ornaments === 'none') return null;
+    const words = [tidy(poem.title), ...stanzas(poem.lines).flat().map(l => l.text)].join('\n');
+    return root.poetryOrnament(ornaments, crc32(new TextEncoder().encode(words)), crc32);
   }
 
   function zip(files) {
@@ -169,13 +180,18 @@ ${body}</body>
     const poets = [...new Set(poems.map(p => tidy(p.author)).filter(Boolean))];
     const creator = poets.length === 1 ? poets[0] : 'Various poets';
     const author = poets.length === 1 && !name.includes(creator) ? creator : '';   // on the cover
+    const ornaments = [];   // as files
     const chapters = poems.flatMap((p, i) => {
       const doc = { file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', poem: i };
-      if (!p.original) return [{ ...doc, body: poemBody({ ...p, title: doc.title }, chosen) }];
+      if (!p.original) {
+        const ornament = ornamentOf(p, chosen), name = ornament && `ornament${i + 1}.png`;
+        if (ornament) ornaments.push({ name, data: ornament, type: 'image/png' });
+        return [{ ...doc, body: poemBody({ ...p, title: doc.title }, chosen, name) }];
+      }
       // only the first page of a chapter is in the contents
       return p.original.pages.map((o, n) => ({ ...doc, ...(n && { file: `poem${i + 1}-${n + 1}.xhtml`, more: true }), body: o.html + '\n', css: o.css }));
     });
-    const extra = new Map(poems.flatMap(p => p.original?.files || []).map(f => [f.name, f]));
+    const extra = new Map([...ornaments, ...poems.flatMap(p => p.original?.files || [])].map(f => [f.name, f]));
     const docs = [];
     if (poems.length > 1) {   // a single poem opens on the poem itself
       const cover = `<h1 class="book">${escapeXml(name)}</h1>\n<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
@@ -250,8 +266,9 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 
   // How typeset would set one poem, as {css, html}.
   function preview(poem, options) {
-    const chosen = { ...DEFAULTS, ...options };
-    return { css: styleSheet(chosen), html: poemBody({ ...poem, title: tidy(poem.title) || 'Untitled' }, chosen) };
+    const chosen = { ...DEFAULTS, ...options }, ornament = ornamentOf(poem, chosen);
+    const picture = ornament && 'data:image/png;base64,' + btoa(String.fromCharCode(...ornament));
+    return { css: styleSheet(chosen), html: poemBody({ ...poem, title: tidy(poem.title) || 'Untitled' }, chosen, picture) };
   }
 
   // A file name FAT and the reader accept, within its 100-byte limit.

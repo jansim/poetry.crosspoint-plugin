@@ -121,6 +121,10 @@ CrossPoint.registerPlugin(async (container, api) => {
         <p>Have an EPUB of poems that looks bad on the reader? The <a href="${FORMATTER}" target="_blank" rel="noopener">Poetry Formatter</a> website sets it anew.</p>
       </div>
 
+      <label for="poetry-ornaments">Small ornament after each poem</label>
+      <select id="poetry-ornaments" data-id="ornaments" disabled></select>
+      <p class="poetry-msg" data-id="ornaments-status" role="status"></p>
+
       <div class="note" data-id="align" hidden>
         <p><strong data-id="align-title"></strong><br><span data-id="align-text"></span></p>
         <button class="folder-action-btn" type="button" data-id="align-switch"></button>
@@ -162,6 +166,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     document.body.appendChild(s);
   });
   await load('cover.js', 'poetryCover');
+  const { CHOICES } = await load('ornament.js', 'poetryOrnament');
   const { typeset, tidy, fileName, stanzas, unzip } = await load('epub.js', 'PoetryEpub');
   const { createLibrary } = await load('library.js', 'PoetryLibrary');
   const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile });
@@ -231,7 +236,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   // Does something with the library, then shows it.
   async function withLibrary(id, message, work) {
     busy++;
-    $('refresh').disabled = true;
+    $('refresh').disabled = $('ornaments').disabled = true;
     say(id, message);
     let failed = '';
     try {
@@ -241,7 +246,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       failed = `That did not work: ${e.message}`;
     }
     if (--busy) return;
-    $('refresh').disabled = false;
+    $('refresh').disabled = $('ornaments').disabled = false;
     showLibrary();
     if (failed) say(id, failed, true);
   }
@@ -254,6 +259,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       $('length').value = settings.maxLines;
     }
     settingsShown = true;
+    $('ornaments').value = library.ornaments;
+    say('ornaments-status', 'For your favorites and the books you make from now on.');
     const all = library.poems(), words = $('filter').value.trim().toLowerCase();
     const at = library.random && new Date(library.random.at).toLocaleDateString();
     say('random-status', library.random
@@ -283,6 +290,11 @@ CrossPoint.registerPlugin(async (container, api) => {
     }));
   }
 
+  $('ornaments').append(...Object.entries(CHOICES).map(([value, label]) => new Option(label, value)));
+  $('ornaments').onchange = () => {
+    const kind = $('ornaments').value;
+    withLibrary('ornaments-status', 'Saving…', () => library.setOrnaments(kind));
+  };
   $('order').onchange = showLibrary;
   $('filter').oninput = showLibrary;
   $('random-form').onsubmit = (e) => {
@@ -392,7 +404,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     $('save').disabled = true;
     say('status', 'Saving…');
     try {
-      const { value } = await library.saveBook(name, typeset({ title, poems: book }).bytes, () => confirm(`Replace /${FOLDER}/${name}? Its favorites are kept.`));
+      const { value } = await library.saveBook(name, typeset({ title, poems: book, options: { ornaments: library.ornaments } }).bytes, () => confirm(`Replace /${FOLDER}/${name}? Its favorites are kept.`));
       say('status', value ? `Saved. On the reader, it is in the Library and in the ${FOLDER} folder, as ${name}.` : 'Not saved.');
     } catch (e) {
       say('status', `Could not save: ${e.message}`, true);
