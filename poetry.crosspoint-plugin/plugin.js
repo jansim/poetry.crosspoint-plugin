@@ -42,11 +42,18 @@ CrossPoint.registerPlugin(async (container, api) => {
       .poetry .covers legend { margin-bottom: 8px; padding: 0; color: var(--label-color); }
       .poetry .covers label { position: relative; margin: 0; cursor: pointer; text-align: center; }
       .poetry .covers input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-      .poetry .covers img { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 3 / 5; margin-bottom: 6px; border: 1px solid var(--control-border); border-radius: 4px; background: #fff; }
-      .poetry .covers input:checked + img { outline: 3px solid var(--accent-color, var(--font-color)); outline-offset: 2px; }
-      .poetry .covers input:focus-visible + img { box-shadow: 0 0 0 8px var(--control-border); }
-      .poetry .covers input:checked ~ span { color: var(--font-color); font-weight: 600; }
-      @media (max-width: 520px) { .poetry .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .poetry .covers .shown { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; aspect-ratio: var(--screen, 3 / 5); margin-bottom: 6px; overflow: hidden; border: 1px solid var(--control-border); border-radius: 4px; background: #fff; }
+      .poetry .ornaments .shown { aspect-ratio: 4 / 3; }
+      .poetry .covers img { display: block; max-width: 100%; }
+      .poetry .covers input:checked + .shown { outline: 3px solid var(--accent-color, var(--font-color)); outline-offset: 2px; }
+      .poetry .covers input:focus-visible + .shown { box-shadow: 0 0 0 8px var(--control-border); }
+      .poetry .covers input:checked ~ .name { color: var(--font-color); font-weight: 600; }
+      .poetry .ornaments { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 24px; }
+      .poetry .ornaments .shown { padding: 8px 10px; }
+      .poetry .ornaments .shown img { margin: 5px auto; }
+      .poetry .covers:disabled { opacity: 0.6; }
+      @media (max-width: 520px) { .poetry .ornaments { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (max-width: 520px) { .poetry .covers:not(.ornaments) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
     <div class="poetry">
       <h2>Poetry</h2>
@@ -122,6 +129,8 @@ CrossPoint.registerPlugin(async (container, api) => {
           </div>
           <label for="poetry-book-title">Book title</label>
           <input id="poetry-book-title" data-id="book-title" placeholder="Poems">
+          <label for="poetry-book-subtitle">Subtitle</label>
+          <input id="poetry-book-subtitle" data-id="book-subtitle" placeholder="Optional">
           <fieldset class="covers" data-id="covers"><legend>Cover</legend></fieldset>
           <div class="bar">
             <button class="action-btn" type="button" data-id="save">Save to the reader</button>
@@ -131,8 +140,11 @@ CrossPoint.registerPlugin(async (container, api) => {
         <p>Have an EPUB of poems that looks bad on the reader? The <a data-id="formatter" href="${FORMATTER}" target="_blank" rel="noopener">Poetry Formatter</a> website sets it anew.</p>
       </div>
 
-      <label for="poetry-ornaments">Small ornament after each poem</label>
-      <select id="poetry-ornaments" data-id="ornaments" disabled></select>
+      <fieldset class="covers ornaments" data-id="ornaments" disabled><legend>Small ornament after each poem</legend></fieldset>
+      <label for="poetry-variants">Different ornaments in a book (fewer make a smaller file)</label>
+      <select id="poetry-variants" data-id="variants" disabled>
+        <option value="0">One for each poem</option><option value="20">Up to 20</option><option value="10">Up to 10</option><option value="5">Up to 5</option><option value="3">Up to 3</option><option value="1">Only one</option>
+      </select>
       <p class="poetry-msg" data-id="ornaments-status" role="status"></p>
 
       <div class="note" data-id="align" hidden>
@@ -177,8 +189,8 @@ CrossPoint.registerPlugin(async (container, api) => {
   });
   const { CHOICES: COVERS, READERS, findReader } = await load('cover.js', 'poetryCover');
   await load('frame.js', 'poetryFrame');
-  const { CHOICES } = await load('ornament.js', 'poetryOrnament');
-  const { typeset, tidy, fileName, stanzas, unzip, DEFAULTS, PROSE } = await load('epub.js', 'PoetryEpub');
+  const { CHOICES, drawNumbered } = await load('ornament.js', 'poetryOrnament');
+  const { typeset, tidy, fileName, stanzas, unzip, crc32, DEFAULTS, PROSE } = await load('epub.js', 'PoetryEpub');
   const { createLibrary } = await load('library.js', 'PoetryLibrary');
   // Covers are drawn for the screen of this reader, and the formatter is told which one it is.
   let reader;
@@ -186,6 +198,29 @@ CrossPoint.registerPlugin(async (container, api) => {
   const { screen } = reader ? READERS[reader] : DEFAULTS;
   if (reader) $('formatter').href = `${FORMATTER}?reader=${reader}`;
   const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile, ornament: DEFAULTS.ornaments, screen, PROSE });
+
+  // Fills a fieldset with pictures to choose from. Returns a map of {input, show} by value,
+  // where show takes the PNGs for its picture.
+  function createPicker(id, choices) {
+    return new Map(Object.entries(choices).map(([value, name]) => {
+      const label = document.createElement('label'), input = document.createElement('input'), shown = document.createElement('span'), text = document.createElement('span');
+      Object.assign(input, { type: 'radio', name: `poetry-${id}`, value });
+      shown.className = 'shown';
+      text.className = 'name';
+      text.textContent = name;
+      label.append(input, shown, text);
+      $(id).append(label);
+      const show = (pictures) => {
+        const old = [...shown.children];
+        shown.replaceChildren(...pictures.map(png => Object.assign(new Image(), { alt: '', src: URL.createObjectURL(new Blob([png], { type: 'image/png' })) })));
+        for (const img of old) URL.revokeObjectURL(img.src);
+      };
+      return [value, { input, show }];
+    }));
+  }
+  const picked = (id) => $(id).querySelector('input:checked').value;
+  const ornaments = createPicker('ornaments', CHOICES);
+  for (const [kind, { show }] of ornaments) if (kind !== 'none') show([0, 1, 2].map(n => drawNumbered(kind, n, crc32)));
 
   // ---- PoetryDB -----------------------------------------------------------------
 
@@ -252,7 +287,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   // Does something with the library, then shows it.
   async function withLibrary(id, message, work) {
     busy++;
-    $('refresh').disabled = $('ornaments').disabled = true;
+    $('refresh').disabled = $('ornaments').disabled = $('variants').disabled = true;
     say(id, message);
     let failed = '';
     try {
@@ -262,7 +297,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       failed = `That did not work: ${e.message}`;
     }
     if (--busy) return;
-    $('refresh').disabled = $('ornaments').disabled = false;
+    $('refresh').disabled = $('ornaments').disabled = $('variants').disabled = false;
     showLibrary();
     if (failed) say(id, failed, true);
   }
@@ -275,7 +310,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       $('length').value = settings.maxLines;
     }
     settingsShown = true;
-    $('ornaments').value = library.ornaments;
+    ornaments.get(library.look.ornaments).input.checked = true;
+    $('variants').value = String(library.look.variants);
     say('ornaments-status', 'For your favorites and the books you make from now on.');
     const all = library.poems(), words = $('filter').value.trim().toLowerCase();
     const at = library.random && new Date(library.random.at).toLocaleDateString();
@@ -306,10 +342,9 @@ CrossPoint.registerPlugin(async (container, api) => {
     }));
   }
 
-  $('ornaments').append(...Object.entries(CHOICES).map(([value, label]) => new Option(label, value)));
-  $('ornaments').onchange = () => {
-    const kind = $('ornaments').value;
-    withLibrary('ornaments-status', 'Saving…', () => library.setOrnaments(kind)).then(showCovers);
+  $('ornaments').onchange = $('variants').onchange = () => {
+    const kind = picked('ornaments'), variants = +$('variants').value;
+    withLibrary('ornaments-status', 'Saving…', () => library.setOrnaments(kind, variants)).then(showCovers);
   };
   $('order').onchange = showLibrary;
   $('filter').oninput = showLibrary;
@@ -352,19 +387,12 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   // ---- the cover: all of them, drawn for this book, to choose from --------------------
 
-  const covers = new Map();   // the picture of each
-  for (const [value, name] of Object.entries(COVERS)) {
-    const label = document.createElement('label'), input = document.createElement('input'), img = new Image(), text = document.createElement('span');
-    Object.assign(input, { type: 'radio', name: 'poetry-cover', value, checked: value === DEFAULTS.cover });
-    img.alt = '';
-    text.textContent = name;
-    label.append(input, img, text);
-    $('covers').append(label);
-    covers.set(value, img);
-  }
+  const covers = createPicker('covers', COVERS);
+  covers.get(DEFAULTS.cover).input.checked = true;
+  $('covers').style.setProperty('--screen', screen.join(' / '));
   const bookTitle = () => $('book-title').value.trim() || (book.length === 1 ? book[0].title : 'Poems');
   const makeBook = () => typeset({
-    title: bookTitle(), poems: book, options: { ornaments: library.ornaments, cover: $('covers').querySelector('input:checked').value, screen },
+    title: bookTitle(), subtitle: $('book-subtitle').value, poems: book, options: { ...library.look, cover: picked('covers') },
   });
 
   let covering = 0;   // only the latest call may draw
@@ -373,15 +401,13 @@ CrossPoint.registerPlugin(async (container, api) => {
     await pause(300);   // for more typing
     if (mine !== covering || !book.length) return;
     const { coverAs } = makeBook();
-    for (const [value, img] of covers) {
+    for (const [value, { show }] of covers) {
       await pause(0);   // each takes a moment
       if (mine !== covering) return;
-      const old = img.src;
-      img.src = URL.createObjectURL(new Blob([coverAs(value)], { type: 'image/png' }));
-      if (old) URL.revokeObjectURL(old);
+      show([coverAs(value)]);
     }
   }
-  $('book-title').oninput = showCovers;
+  $('book-title').oninput = $('book-subtitle').oninput = showCovers;
 
   function showResults() {
     $('found').replaceChildren(...results.slice(0, MAX_ROWS).map(p => row(p, `${p.linecount} lines`, 'Add', async (b) => {

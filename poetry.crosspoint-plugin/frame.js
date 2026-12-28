@@ -171,9 +171,9 @@
     return root.poetryOrnament.ink(pen.dots, width, height, height / HEIGHT, 0, width / WIDTH * HEIGHT / height);
   }
   drawFrame.TITLE = {
-    flourishes: { y: MIDDLE, width: 296, lines: 3, size: 46 },
-    leaves: { y: MIDDLE, width: 276, lines: 4, size: 46 },
-    flowers: { y: MIDDLE, width: 286, lines: 4, size: 46 },
+    flourishes: { y: MIDDLE, width: 296, lines: 3, size: 46, height: 240 },
+    leaves: { y: MIDDLE, width: 276, lines: 4, size: 46, height: 380 },
+    flowers: { y: MIDDLE, width: 286, lines: 4, size: 46, height: 340 },
   };
   root.poetryFrame = drawFrame;
 })(self);

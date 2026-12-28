@@ -57,10 +57,14 @@ button.main { width: 100%; margin-top: 16px; padding: 13px; border-color: var(--
 .covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; }
 .covers label { position: relative; cursor: pointer; text-align: center; font-size: 0.9rem; color: var(--muted); }
 .covers input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.covers img { display: block; width: 100%; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
-.covers input:checked + img { outline: 3px solid var(--fg); outline-offset: 2px; }
-.covers input:focus-visible + img { box-shadow: 0 0 0 8px var(--line); }
-.covers input:checked ~ span { color: var(--fg); font-weight: 600; }
+.covers .shown { display: flex; flex-direction: column; justify-content: center; margin-bottom: 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.covers img { display: block; max-width: 100%; }
+.ornaments .shown { aspect-ratio: 4 / 3; padding: 6px 8px; }
+.ornaments img { margin: 5px auto; }
+.ornaments + .fields { margin-top: 12px; }
+.covers input:checked + .shown { outline: 3px solid var(--fg); outline-offset: 2px; }
+.covers input:focus-visible + .shown { box-shadow: 0 0 0 8px var(--line); }
+.covers input:checked ~ .name { color: var(--fg); font-weight: 600; }
 
 aside { position: sticky; top: 20px; }
 /* the screen of a reader; app.js sets its shape */

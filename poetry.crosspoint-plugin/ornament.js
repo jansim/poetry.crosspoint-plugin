@@ -147,8 +147,15 @@
     ]);
   }
 
+  // The one with a number from 0, the same in every book, for books in which poems share
+  // them. A mix has each kind in turn.
+  function drawNumbered(kind, n, crc32) {
+    const kinds = Object.keys(KINDS);
+    return drawOrnament(kind === 'mixed' ? kinds[n % kinds.length] : kind, crc32([...`ornament ${n}`].map(c => c.charCodeAt(0))), crc32);
+  }
+
   // What can be chosen, with labels for a list.
   drawOrnament.CHOICES = { none: 'None', flourishes: 'Flourishes', leaves: 'Leaves', flowers: 'Flowers', mixed: 'A mix of these' };
-  Object.assign(drawOrnament, { createPen, ink });   // for the covers
+  Object.assign(drawOrnament, { createPen, ink, drawNumbered });   // the first two are for the covers
   root.poetryOrnament = drawOrnament;
 })(self);

@@ -27,9 +27,11 @@
   //   indents  whether to keep those of the poems
   //   poets    whether each poem names its poet
   //   ornaments  which kind ends each poem, of those in ornament.js, or 'none'
+  //   variants  how many different ornaments a book has at most, which its poems then take in
+  //            turn, or 0 for one of its own for each poem
   //   cover    what is on the cover, of the choices in cover.js
   //   screen   width and height of the reader's screen, for the cover
-  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes', cover: 'moon', screen: [480, 800] };
+  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes', variants: 0, cover: 'moon', screen: [480, 800] };
   const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
@@ -41,6 +43,7 @@ p.end { margin-bottom: ${stanzas}em; }
 p.part { font-variant: small-caps; margin: 0.3em 0 0.1em 0; }
 h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; padding-left: 0; text-indent: 0; }
 h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; padding-left: 0; text-indent: 0; }
+h1.subtitle { text-align: center; font-size: 1em; font-weight: normal; margin: 0 0 0.4em 0; padding-left: 0; text-indent: 0; }
 p.how { font-size: 0.88em; margin-top: 0.8em; padding-left: 0; text-indent: 0; }
 ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; margin: 0.8em 0 0 0; }\n'}`;
 
@@ -101,10 +104,11 @@ ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; ma
     return html;
   }
 
-  const page = (title, body, css = 'style.css') => `<?xml version="1.0" encoding="utf-8"?>
+  // author is for library.js, on pages of poems that do not show it.
+  const page = (title, body, css = 'style.css', author = '') => `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="${css}"/></head>
+<head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="${css}"/>${author && `<meta name="author" content="${escapeXml(author)}"/>`}</head>
 <body>
 ${body}</body>
 </html>
@@ -122,9 +126,11 @@ ${body}</body>
     return (c ^ 0xFFFFFFFF) >>> 0;
   }
 
-  // The ornament of a poem, a PNG, which depends on its words only; null for none.
-  function ornamentOf(poem, { ornaments }) {
+  // The ornament of a poem, a PNG, which depends on its words only, or on its place in the
+  // book if ornaments are shared; null for none.
+  function ornamentOf(poem, { ornaments, variants }, place) {
     if (ornaments === 'none') return null;
+    if (variants) return root.poetryOrnament.drawNumbered(ornaments, place % variants, crc32);
     const words = [tidy(poem.title), ...stanzas(poem.lines).flat().map(l => l.text)].join('\n');
     return root.poetryOrnament(ornaments, crc32(new TextEncoder().encode(words)), crc32);
   }
@@ -183,28 +189,32 @@ ${body}</body>
 
   // ---- the book ---------------------------------------------------------------
 
-  // {title, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
+  // {title, subtitle, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
   // an NCX), its spine, as [{file, size, poem}] where poem is an index of poems, its cover, a
   // PNG, and a function that draws it for another choice of cover. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
   // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from
   // import.js, and the picture by way of picture.js.
-  function typeset({ title, poems, end = '', options, source, picture }) {
+  function typeset({ title, subtitle, poems, end = '', options, source, picture }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
     const now = new Date();
-    const name = tidy(title) || 'Poems';
+    const name = tidy(title) || 'Poems', under = tidy(subtitle);   // on the cover and the title page
     const poets = [...new Set(poems.map(p => tidy(p.author)).filter(Boolean))];
     const creator = poets.length === 1 ? poets[0] : 'Various poets';
     const author = poets.length === 1 && !name.includes(creator) ? creator : '';   // on the cover
     const ornaments = [];   // as files
+    const ornament = (poem, place) => {   // the name of its file
+      if (chosen.ornaments === 'none') return null;
+      const name = `ornament${(chosen.variants ? place % chosen.variants : place) + 1}.png`;
+      if (!ornaments.some(o => o.name === name)) ornaments.push({ name, data: ornamentOf(poem, chosen, place), type: 'image/png' });
+      return name;
+    };
     const chapters = poems.flatMap((p, i) => {
-      const doc = { file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', poem: i };
+      const doc = { file: `poem${i + 1}.xhtml`, title: tidy(p.title) || 'Untitled', poem: i, author: chosen.poets ? '' : tidy(p.author) };
       if (!p.original) {
-        const ornament = ornamentOf(p, chosen), name = ornament && `ornament${i + 1}.png`;
-        if (ornament) ornaments.push({ name, data: ornament, type: 'image/png' });
-        return [{ ...doc, body: poemBody({ ...p, title: doc.title }, chosen, name) }];
+        return [{ ...doc, body: poemBody({ ...p, title: doc.title }, chosen, ornament(p, i)) }];
       }
       // only the first page of a chapter is in the contents
       return p.original.pages.map((o, n) => ({ ...doc, ...(n && { file: `poem${i + 1}-${n + 1}.xhtml`, more: true }), body: o.html + '\n', css: o.css }));
@@ -212,7 +222,8 @@ ${body}</body>
     const extra = new Map([...ornaments, ...poems.flatMap(p => p.original?.files || [])].map(f => [f.name, f]));
     const docs = [];
     if (poems.length > 1) {   // a single poem opens on the poem itself
-      const cover = `<h1 class="book">${escapeXml(name)}</h1>\n<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
+      // all headings, as the reader's alignment setting overrules that of paragraphs
+      const cover = `<h1 class="book">${escapeXml(name)}</h1>\n${under ? `<h1 class="subtitle">${escapeXml(under)}</h1>\n` : ''}<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
       docs.push({ file: 'title.xhtml', title: name, body: cover });
     }
     docs.push(...chapters);
@@ -265,8 +276,8 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 </navMap>
 </ncx>
 `;
-    const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
-    const coverAs = (design) => root.poetryCover({ title: name, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
+    const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css, d.author)]);
+    const coverAs = (design) => root.poetryCover({ title: name, subtitle: under, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
     const cover = picture ? picture.data : coverAs(chosen.cover);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
@@ -283,9 +294,9 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
     return { bytes, cover, coverAs, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
   }
 
-  // How typeset would set one poem, as {css, html}.
-  function preview(poem, options) {
-    const chosen = { ...DEFAULTS, ...options }, ornament = ornamentOf(poem, chosen);
+  // How typeset would set one poem, as {css, html}. place is its index in the book.
+  function preview(poem, options, place = 0) {
+    const chosen = { ...DEFAULTS, ...options }, ornament = ornamentOf(poem, chosen, place);
     const picture = ornament && 'data:image/png;base64,' + btoa(String.fromCharCode(...ornament));
     return { css: styleSheet(chosen), html: poemBody({ ...poem, title: tidy(poem.title) || 'Untitled' }, chosen, picture) };
   }

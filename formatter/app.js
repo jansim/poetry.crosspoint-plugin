@@ -4,7 +4,7 @@
   'use strict';
   const { typeset, preview, fileName, crc32 } = PoetryEpub;
   const { READERS, findReader } = poetryCover;
-  const DEFAULTS = { ...PoetryEpub.DEFAULTS, reader: Object.keys(READERS)[0] };
+  const DEFAULTS = { ...PoetryEpub.DEFAULTS, poets: false, reader: Object.keys(READERS)[0] };
   const { readEpub, MODES } = PoetryImport;
   const $ = (id) => document.getElementById(id);
   const say = (text, bad = false) => { $('status').textContent = text; $('status').classList.toggle('bad', bad); };
@@ -17,9 +17,33 @@
 
   // ---- the look, remembered for the next visit ----------------------------------------
 
-  const CHECKS = ['indents', 'poets'], NUMBERS = ['size', 'stanzas'], LISTS = { ornaments: poetryOrnament.CHOICES, reader: Object.fromEntries(Object.entries(READERS).map(([id, { name, screen }]) => [id, `${name} (${screen.join(' × ')})`])) }, STORE = 'poetry-formatter';
+  const CHECKS = ['indents', 'poets'], NUMBERS = ['size', 'stanzas', 'variants'], LISTS = { reader: Object.fromEntries(Object.entries(READERS).map(([id, { name, screen }]) => [id, `${name} (${screen.join(' × ')})`])) }, STORE = 'poetry-formatter';
   for (const [id, choices] of Object.entries(LISTS)) $(id).append(...Object.entries(choices).map(([value, label]) => new Option(label, value)));
+  // Fills an element with pictures to choose from. Returns a map of {label, input, shown} by
+  // value; pictures go into shown.
+  function createPicker(id, choices, onChoose) {
+    return new Map(Object.entries(choices).map(([value, name]) => {
+      const label = document.createElement('label'), input = document.createElement('input'), shown = document.createElement('span'), text = document.createElement('span');
+      Object.assign(input, { type: 'radio', name: id, value, onchange: () => onChoose(value) });
+      shown.className = 'shown';
+      text.className = 'name';
+      text.textContent = name;
+      label.append(input, shown, text);
+      $(id).append(label);
+      return [value, { label, input, shown }];
+    }));
+  }
+  function showPictures(shown, pictures) {   // each as {data, type}
+    const old = [...shown.children];
+    shown.replaceChildren(...pictures.map(({ data, type }) => Object.assign(new Image(), { alt: '', src: URL.createObjectURL(new Blob([data], { type })) })));
+    for (const img of old) URL.revokeObjectURL(img.src);
+  }
+  const ornaments = createPicker('ornaments', poetryOrnament.CHOICES, () => { saveLook(); show(true); });
+  for (const [kind, { shown }] of ornaments) {
+    if (kind !== 'none') showPictures(shown, [0, 1, 2].map(n => ({ data: poetryOrnament.drawNumbered(kind, n, crc32), type: 'image/png' })));
+  }
   function showLook(look) {
+    (ornaments.get(look.ornaments) || ornaments.get(DEFAULTS.ornaments)).input.checked = true;
     for (const id of CHECKS) $(id).checked = look[id];
     for (const id of [...NUMBERS, ...Object.keys(LISTS)]) {
       $(id).value = String(look[id]);
@@ -29,12 +53,13 @@
   const look = () => ({
     ...Object.fromEntries(NUMBERS.map(id => [id, +$(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])),
     ...Object.fromEntries(Object.keys(LISTS).map(id => [id, $(id).value])),
-    cover: design, screen: screen(),
+    ornaments: [...ornaments].find(([, { input }]) => input.checked)[0], cover: design, screen: screen(),
   });
   const screen = () => READERS[$('reader').value].screen;
   let design = DEFAULTS.cover;   // the drawn cover that was chosen last
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { /* no storage */ }
+  if (!('variants' in saved)) delete saved.poets;   // from when it was on without being chosen
   if (saved.cover in poetryCover.CHOICES) design = saved.cover;
   showLook({ ...DEFAULTS, ...saved });
   // the plugin's page links here with the reader it is on
@@ -51,23 +76,13 @@
   let cover = design;     // the choice: ORIGINAL or a drawn one
   let original = null;    // the cover of the open book, for the reader
   let covering = 0, covered = '';   // the latest drawing of the covers, and what they show
-  const covers = new Map();   // the row of each choice: {label, input, img}
-  for (const [value, name] of [[ORIGINAL, 'Original'], ...Object.entries(poetryCover.CHOICES)]) {
-    const label = document.createElement('label'), input = document.createElement('input'), img = new Image(), text = document.createElement('span');
-    Object.assign(input, { type: 'radio', name: 'cover', value });
-    input.onchange = () => {
-      cover = value;
-      if (value !== ORIGINAL) design = value;
-      saveLook();
-      current = null;   // shows it large
-      show();
-    };
-    img.alt = '';
-    text.textContent = name;
-    label.append(input, img, text);
-    $('covers').append(label);
-    covers.set(value, { label, input, img });
-  }
+  const covers = createPicker('covers', { [ORIGINAL]: 'Original', ...poetryCover.CHOICES }, (value) => {
+    cover = value;
+    if (value !== ORIGINAL) design = value;
+    saveLook();
+    current = null;   // shows it large
+    show();
+  });
   // The book's own cover, made to fit the reader; as it is if the browser cannot show it.
   async function fitOriginal() {
     const from = book, fitted = from.picture && (await fitPicture(from.picture, screen(), crc32) || from.picture);
@@ -77,12 +92,12 @@
   async function showCovers() {
     const [width, height] = screen();
     $('screen').style.aspectRatio = `${width} / ${height}`;
-    for (const [value, { label, input, img }] of covers) {
+    for (const [value, { label, input, shown }] of covers) {
       label.hidden = value === ORIGINAL && !original;
       input.checked = value === cover;
-      img.style.aspectRatio = `${width} / ${height}`;
+      shown.style.aspectRatio = `${width} / ${height}`;
     }
-    const { cover: _, ...rest } = look(), now = JSON.stringify([book.id, bookTitle(), $('author').value, rest, chosen().map(p => [p.at, p.title, p.keep])]);
+    const { cover: _, ...rest } = look(), now = JSON.stringify([book.id, bookTitle(), $('subtitle').value, $('author').value, rest, chosen().map(p => [p.at, p.title, p.keep])]);
     if (now === covered || !chosen().length) return;
     covered = now;
     const mine = ++covering, pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -91,19 +106,15 @@
     const { coverAs } = make();
     const order = [...covers.keys()].filter(v => v !== ORIGINAL || original).sort((a, b) => (b === cover) - (a === cover));
     for (const value of order) {
-      const { img } = covers.get(value), old = img.src, { data, type } = value === ORIGINAL ? original : { data: coverAs(value), type: 'image/png' };
-      img.src = URL.createObjectURL(new Blob([data], { type }));
-      if (old) URL.revokeObjectURL(old);
+      showPictures(covers.get(value).shown, [value === ORIGINAL ? original : { data: coverAs(value), type: 'image/png' }]);
       if (!current) showCover();
       await pause(0);   // each takes a moment
       if (mine !== covering) return;
     }
   }
   function showCover() {
-    const img = new Image();
-    img.alt = 'Cover';
-    img.src = covers.get(cover).img.src;
-    if (img.src) $('screen').replaceChildren(img);
+    const small = covers.get(cover).shown.firstChild;
+    if (small) $('screen').replaceChildren(Object.assign(new Image(), { alt: 'Cover', src: small.src }));
   }
 
   // ---- the new book -------------------------------------------------------------------
@@ -111,7 +122,7 @@
   const chosen = () => pieces.filter(p => p.on);
   const poemOf = (p) => ({ title: p.title, author: $('author').value.trim(), lines: p.lines, original: p.keep ? p.original : undefined });
   const bookTitle = () => $('title').value.trim() || (chosen().length === 1 ? chosen()[0].title : 'Poems');
-  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('author').value.trim()), picture: cover === ORIGINAL ? original : undefined });
+  const make = () => typeset({ title: bookTitle(), subtitle: $('subtitle').value, poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('subtitle').value.trim(), $('author').value.trim()), picture: cover === ORIGINAL ? original : undefined });
 
   // ---- preview ------------------------------------------------------------------------
 
@@ -154,7 +165,7 @@
     if (current?.keep) {
       if ($('screen').firstChild !== current.frame) $('screen').replaceChildren(current.frame ||= originalFrame(current.original));
     } else if (current) {
-      const { css, html } = preview(poemOf(current), look());
+      const { css, html } = preview(poemOf(current), look(), Math.max(0, chosen().indexOf(current)));
       // the reader adds half a line below a stanza, unless its Extra Paragraph Spacing is off
       sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end, p.prose { padding-bottom: 0.65em; } .ornament img { mix-blend-mode: multiply; }</style>${html}`;
       $('screen').replaceChildren(paper);
@@ -265,7 +276,7 @@
   for (const [id, on] of [['all', true], ['none', false]]) {
     $(id).onclick = () => { for (const p of pieces) { p.on = on; p.update(); } show(true); };
   }
-  $('title').oninput = $('author').oninput = () => show(true);
+  $('title').oninput = $('subtitle').oninput = $('author').oninput = () => show(true);
   for (const id of [...NUMBERS, ...CHECKS, ...Object.keys(LISTS)]) {
     $(id).onchange = async () => {
       saveLook();
@@ -289,6 +300,7 @@
       urls.clear();
       $('mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
       $('title').value = book.title;
+      $('subtitle').value = book.subtitle;
       $('author').value = book.author;
       $('drop').classList.add('small');
       $('drop-title').textContent = `${file.name} · choose another`;

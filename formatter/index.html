@@ -30,6 +30,7 @@
         <div class="fields">
           <label>Title <input id="title" placeholder="Poems"></label>
           <label>Poet <input id="author" placeholder="Various poets"></label>
+          <label>Subtitle <input id="subtitle" placeholder="Optional"></label>
         </div>
       </section>
 
@@ -66,7 +67,20 @@
           <label>Space between stanzas
             <select id="stanzas"><option value="0.3">Normal</option><option value="0.7">Wide</option></select>
           </label>
-          <label>Small ornament after each poem <select id="ornaments"></select></label>
+        </div>
+        <p class="hint">Small ornament after each poem. Fewer different ones make a smaller file.</p>
+        <div class="covers ornaments" id="ornaments" role="radiogroup" aria-label="Small ornament after each poem"></div>
+        <div class="fields">
+          <label>Different ornaments
+            <select id="variants">
+              <option value="0">One for each poem</option>
+              <option value="20">Up to 20</option>
+              <option value="10">Up to 10</option>
+              <option value="5">Up to 5</option>
+              <option value="3">Up to 3</option>
+              <option value="1">Only one</option>
+            </select>
+          </label>
         </div>
         <label class="check"><input id="indents" type="checkbox"> Keep the poems' indents</label>
         <label class="check"><input id="poets" type="checkbox"> Name the poet under each title</label>

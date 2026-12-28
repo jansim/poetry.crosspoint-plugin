@@ -1,4 +1,4 @@
-// Draws the cover of a book: its title below the moon as it was when the book was
+// Draws the cover of a book: its title, subtitle and poet below the moon as it was when the book was
 // made, with stars that differ from book to book and, on some, a shooting star. It
 // is a PNG in pure black and white, at the size of the reader's screen, so nothing
 // needs dithering or scaling on e-ink. Instead of the night sky, it can also have the
@@ -15,7 +15,7 @@
   const SCREEN = READERS.xteink_x4.screen;   // positions and sizes below are for this one
   const MOON = { y: 325, r: 115 };
   const STARS = 45;
-  const TITLE = { y: 610, width: 400, lines: 3, size: 54 };   // y of its middle; size is the largest
+  const TITLE = { y: 610, width: 400, lines: 3, size: 54, height: 320 };   // y of its middle; size is the largest, and height is what a subtitle may fill
 
   // How far the moon is ahead of the sun, in degrees: 0 is new, 90 the first
   // quarter, 180 full. The mean motion and its largest corrections (Meeus,
@@ -27,8 +27,8 @@
     return (phase % 360 + 360) % 360;
   }
 
-  // The title and author, as a test for the pixels they cover, and their extent.
-  function setText(title, author, { y: middle, width: most, lines: rows, size }, [WIDTH, HEIGHT]) {
+  // The title, subtitle and author, as a test for the pixels they cover, and their extent.
+  function setText({ title, subtitle, author }, { y: middle, width: most, lines: rows, size, height: high }, [WIDTH, HEIGHT]) {
     const place = { y: middle * HEIGHT / SCREEN[1], width: most * WIDTH / SCREEN[0], lines: rows, size };
     const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     c.canvas.width = WIDTH;
@@ -49,11 +49,20 @@
         if (size <= 18 || (lines.length <= most && width <= place.width)) return lines.slice(0, most).map(text => ({ text, width, font: c.font, height: size * 1.25 }));
       }
     };
-    const lines = [...wrap(title, 'bold', place.size, place.lines), ...(author ? wrap(author, 'italic', Math.round(place.size * 0.6), 2) : [])];
-    const height = lines.reduce((n, l) => n + l.height, 0), top = place.y - height / 2, width = Math.max(...lines.map(l => l.width));
+    const compose = (size) => {
+      const small = Math.round(size * 0.6), below = author ? wrap(author, 'italic', small, 2) : [];
+      if (!subtitle) return [...wrap(title, 'bold', size, place.lines), ...below];
+      // close to the author, as it may lead up to the name: "the selected poems of"
+      const gap = (part) => ({ text: '', width: 0, height: size * part });
+      return [...wrap(title, 'bold', size, place.lines), gap(0.25), ...wrap(subtitle, 'normal', Math.round(size * 0.52), 3), ...(author ? [gap(0.1), ...below] : [])];
+    };
+    const heightOf = (lines) => lines.reduce((n, l) => n + l.height, 0);
+    let lines = compose(place.size);
+    for (let size = place.size - 2; subtitle && size >= 24 && heightOf(lines) > high * HEIGHT / SCREEN[1]; size -= 2) lines = compose(size);
+    const height = heightOf(lines), top = place.y - height / 2, width = Math.max(...lines.map(l => l.width));
     let y = top;
     for (const l of lines) {
-      c.font = l.font;
+      if (l.font) c.font = l.font;
       c.fillText(l.text, WIDTH / 2, y + l.height / 2);
       y += l.height;
     }
@@ -87,7 +96,7 @@
 
   // The seed decides about the stars or the details of the ornaments. design is one of
   // CHOICES, and screen the width and height to draw it for. crc32 comes from epub.js, which needs it for the ZIP file too.
-  function drawCover({ title, author, seed, date, design = 'moon', screen = SCREEN }, crc32) {
+  function drawCover({ title, subtitle = '', author, seed, date, design = 'moon', screen = SCREEN }, crc32) {
     const random = (n) => {   // 0 to n - 1
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return Math.floor(seed / 2 ** 32 * n);
@@ -103,7 +112,7 @@
     else drawPage();
 
     function drawPage() {
-      const frame = root.poetryFrame(design, random, screen), text = setText(title, author, root.poetryFrame.TITLE[design], screen);
+      const frame = root.poetryFrame(design, random, screen), text = setText({ title, subtitle, author }, root.poetryFrame.TITLE[design], screen);
       for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if (!frame[y][x] && !text.covers(x, y)) draw(x, y, 0, () => true);
     }
 
@@ -117,7 +126,7 @@
         return Math.abs(x) <= half && (phase <= 180 ? x >= edge * half : x <= -edge * half);
       });
 
-      const text = setText(title, author, TITLE, screen);
+      const text = setText({ title, subtitle, author }, TITLE, screen);
       for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if (text.covers(x, y)) draw(x, y, 0, () => true);
 
       for (let i = 0; i < STARS; i++) {
