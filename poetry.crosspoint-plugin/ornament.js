@@ -86,29 +86,37 @@
     },
   };
 
-  // The ornament as rows of pixels, true for black.
+  // The dots and their mirror image as rows of pixels, true for black. x = 0 is in the middle
+  // of the picture, and y = 0 at top; both are in pixels after they are multiplied by scale,
+  // and x by stretch too, which leaves the lines as thick as they are.
+  function ink(dots, wide, high, scale = 1, top = 0, stretch = 1) {
+    const width = wide * FINE, height = high * FINE, fine = new Uint8Array(width * height);
+    for (const { x, y, r, white } of dots) {
+      const cy = (top + y * scale) * FINE, R = r * scale * FINE;
+      for (const side of [-1, 1]) {
+        const cx = width / 2 + side * x * scale * stretch * FINE;
+        for (let j = Math.max(0, Math.floor(cy - R)); j < Math.min(height, cy + R); j++) {
+          const half = Math.sqrt(R * R - (j + 0.5 - cy) ** 2);   // NaN beyond the dot, which fills nothing
+          const from = Math.max(0, Math.ceil(cx - half - 0.5)), to = Math.min(width, Math.floor(cx + half - 0.5) + 1);
+          if (from < to) fine.fill(white ? 0 : 1, j * width + from, j * width + to);
+        }
+      }
+    }
+    return Array.from({ length: high }, (_, y) => Array.from({ length: wide }, (_, x) => {
+      let n = 0;
+      for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) n += fine[(y * FINE + j) * width + x * FINE + i];
+      return n >= FINE * FINE * 0.45;
+    }));
+  }
+
+  // The ornament as rows of pixels.
   function draw(kind, random) {
     const pen = createPen(), pick = (...choices) => choices[random(choices.length)];
     KINDS[kind](pen, random, pick);
     const { dots } = pen, edge = (f) => Math.max(...dots.map(f));
     const top = -edge(d => d.r - d.y), bottom = edge(d => d.y + d.r), middle = (top + bottom) / 2;
-    const scale = Math.min(1, (WIDTH - 1) / 2 / edge(d => d.x + d.r), (HEIGHT - 1) / (bottom - top)) * FINE;
-    const width = WIDTH * FINE, height = HEIGHT * FINE, fine = new Uint8Array(width * height);
-    for (const { x, y, r, white } of dots) {
-      for (const side of [-1, 1]) {
-        const cx = width / 2 + side * x * scale, cy = height / 2 + (y - middle) * scale, R = r * scale;
-        for (let j = Math.max(0, Math.floor(cy - R)); j < Math.min(height, cy + R); j++) {
-          for (let i = Math.max(0, Math.floor(cx - R)); i < Math.min(width, cx + R); i++) {
-            if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 <= R * R) fine[j * width + i] = white ? 0 : 1;
-          }
-        }
-      }
-    }
-    return Array.from({ length: HEIGHT }, (_, y) => Array.from({ length: WIDTH }, (_, x) => {
-      let n = 0;
-      for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) n += fine[(y * FINE + j) * width + x * FINE + i];
-      return n >= FINE * FINE * 0.45;
-    }));
+    const scale = Math.min(1, (WIDTH - 1) / 2 / edge(d => d.x + d.r), (HEIGHT - 1) / (bottom - top));
+    return ink(dots, WIDTH, HEIGHT, scale, HEIGHT / 2 - middle * scale);
   }
 
   // The seed decides which one. crc32 comes from epub.js, as for the cover.
@@ -141,5 +149,6 @@
 
   // What can be chosen, with labels for a list.
   drawOrnament.CHOICES = { none: 'None', flourishes: 'Flourishes', leaves: 'Leaves', flowers: 'Flowers', mixed: 'A mix of these' };
+  Object.assign(drawOrnament, { createPen, ink });   // for the covers
   root.poetryOrnament = drawOrnament;
 })(self);

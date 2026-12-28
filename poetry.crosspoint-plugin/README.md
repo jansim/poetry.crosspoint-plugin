@@ -13,7 +13,8 @@ MAKE A BOOK (best looking)
 1. Open File Transfer on the reader and go to its address in a browser.
 2. On the Plugins page, find Poetry.
 3. On the "Make a book" tab, search by poet, title or words, or paste a poem of your own, and add what you like.
-4. Press "Save to the reader". The book is in the Poetry folder and in the Library.
+4. Choose a cover. All of them are shown with your title: the night sky, flourishes, leaves or flowers.
+5. Press "Save to the reader". The book is in the Poetry folder and in the Library.
 
 ORNAMENTS
 Each poem ends with a small ornament, as in printed books. Below the tabs you can choose the type: flourishes, leaves, flowers, a mix, or none. Every poem gets a variant of its own. Your choice applies to your favorites at once, and to the books you make and the random poems you get from then on.

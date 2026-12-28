@@ -71,6 +71,13 @@
         <label class="check"><input id="indents" type="checkbox"> Keep the poems' indents</label>
         <label class="check"><input id="poets" type="checkbox"> Name the poet under each title</label>
       </section>
+
+      <section>
+        <h2>Cover</h2>
+        <div class="fields"><label>Your reader <select id="reader"></select></label></div>
+        <p class="hint">The cover is made for the size of its screen.</p>
+        <div class="covers" id="covers" role="radiogroup" aria-label="Cover"></div>
+      </section>
     </div>
 
     <aside>
@@ -92,8 +99,10 @@
 </footer>
 <script src="../poetry.crosspoint-plugin/cover.js"></script>
 <script src="../poetry.crosspoint-plugin/ornament.js"></script>
+<script src="../poetry.crosspoint-plugin/frame.js"></script>
 <script src="../poetry.crosspoint-plugin/epub.js"></script>
 <script src="import.js"></script>
+<script src="picture.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

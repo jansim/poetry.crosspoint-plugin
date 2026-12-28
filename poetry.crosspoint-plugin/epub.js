@@ -27,7 +27,9 @@
   //   indents  whether to keep those of the poems
   //   poets    whether each poem names its poet
   //   ornaments  which kind ends each poem, of those in ornament.js, or 'none'
-  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes' };
+  //   cover    what is on the cover, of the choices in cover.js
+  //   screen   width and height of the reader's screen, for the cover
+  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes', cover: 'moon', screen: [480, 800] };
   const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
@@ -181,12 +183,13 @@ ${body}</body>
 
   // ---- the book ---------------------------------------------------------------
 
-  // {title, poems: [{title, author, lines}]} to {bytes, docs, cover}: an EPUB 3 (with an
-  // NCX), its spine, as [{file, size, poem}] where poem is an index of poems, and
-  // its cover, a PNG. lines is an array of lines or one string; options are as in DEFAULTS.
+  // {title, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
+  // an NCX), its spine, as [{file, size, poem}] where poem is an index of poems, its cover, a
+  // PNG, and a function that draws it for another choice of cover. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
-  // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from import.js.
+  // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from
+  // import.js, and the picture by way of picture.js.
   function typeset({ title, poems, end = '', options, source, picture }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
@@ -263,7 +266,8 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 </ncx>
 `;
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
-    const cover = picture ? picture.data : root.poetryCover({ title: name, author, seed: hash, date: now }, crc32);
+    const coverAs = (design) => root.poetryCover({ title: name, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
+    const cover = picture ? picture.data : coverAs(chosen.cover);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
       ['META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
@@ -276,7 +280,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
       ...[...extra.values()].map(f => ['OEBPS/' + f.name, f.data]),
     ]);
     const size = (text) => new TextEncoder().encode(text).length;
-    return { bytes, cover, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
+    return { bytes, cover, coverAs, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
   }
 
   // How typeset would set one poem, as {css, html}.
@@ -293,5 +297,5 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
     return (s.replace(/[. ]+$/, '') || 'Poems') + '.epub';
   }
 
-  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, DEFAULTS, PROSE };
+  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, crc32, DEFAULTS, PROSE };
 })(self);
