@@ -15,18 +15,18 @@
 
   // ---- the look, remembered for the next visit ----------------------------------------
 
-  const CHECKS = ['indents', 'poets'], NUMBERS = ['size', 'stanzas'], STORE = 'poetry-formatter';
-  $('ornaments').append(...Object.entries(poetryOrnament.CHOICES).map(([value, label]) => new Option(label, value)));
+  const CHECKS = ['indents', 'poets'], NUMBERS = ['size', 'stanzas'], LISTS = { ornaments: poetryOrnament.CHOICES, cover: poetryCover.CHOICES }, STORE = 'poetry-formatter';
+  for (const [id, choices] of Object.entries(LISTS)) $(id).append(...Object.entries(choices).map(([value, label]) => new Option(label, value)));
   function showLook(look) {
     for (const id of CHECKS) $(id).checked = look[id];
-    for (const id of [...NUMBERS, 'ornaments']) {
+    for (const id of [...NUMBERS, ...Object.keys(LISTS)]) {
       $(id).value = String(look[id]);
       if (!$(id).value) $(id).value = String(DEFAULTS[id]);
     }
   }
   const look = () => ({
     ...Object.fromEntries(NUMBERS.map(id => [id, +$(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])),
-    ornaments: $('ornaments').value,
+    ...Object.fromEntries(Object.keys(LISTS).map(id => [id, $(id).value])),
   });
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { /* no storage */ }
@@ -199,7 +199,7 @@
     $(id).onclick = () => { for (const p of pieces) { p.on = on; p.update(); } show(true); };
   }
   $('title').oninput = $('author').oninput = () => show(true);
-  for (const id of [...NUMBERS, ...CHECKS, 'ornaments']) {
+  for (const id of [...NUMBERS, ...CHECKS, ...Object.keys(LISTS)]) {
     $(id).onchange = () => {
       try { localStorage.setItem(STORE, JSON.stringify(look())); } catch (e) { /* no storage */ }
       show(true);
@@ -220,6 +220,7 @@
       $('mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
       $('title').value = book.title;
       $('author').value = book.author;
+      $('cover-choice').hidden = !!book.picture;   // it keeps its own
       $('drop').classList.add('small');
       $('drop-title').textContent = `${file.name} · choose another`;
       $('work').hidden = false;
