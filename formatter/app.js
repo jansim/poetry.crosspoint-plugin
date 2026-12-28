@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const { typeset, preview, fileName } = PoetryEpub;
-  const DEFAULTS = { ...PoetryEpub.DEFAULTS, size: 1 };   // the text size set on the reader
+  const { DEFAULTS } = PoetryEpub;
   const { readEpub, MODES } = PoetryImport;
   const $ = (id) => document.getElementById(id);
   const say = (text, bad = false) => { $('status').textContent = text; $('status').classList.toggle('bad', bad); };
@@ -83,7 +83,7 @@
     } else if (current) {
       const { css, html } = preview(poemOf(current), look());
       // the reader adds half a line below a stanza, unless its Extra Paragraph Spacing is off
-      sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end { padding-bottom: 0.65em; } .ornament img { mix-blend-mode: multiply; }</style>${html}`;
+      sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end, p.prose { padding-bottom: 0.65em; } .ornament img { mix-blend-mode: multiply; }</style>${html}`;
       $('screen').replaceChildren(paper);
     } else if (list.length) {
       drawn = setTimeout(() => {   // waits for a pause in typing, as it makes the whole book
