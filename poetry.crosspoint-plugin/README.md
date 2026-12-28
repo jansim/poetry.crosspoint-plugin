@@ -16,7 +16,7 @@ MAKE A BOOK (best looking)
 4. Press "Save to the reader". The book is in the Poetry folder and in the Library.
 
 ORNAMENTS
-Below the tabs you can choose a small ornament to end each poem with, as in printed books: flourishes, leaves, flowers, rules or a mix. Every poem gets its own. It applies to your favorites at once, and to the books you make and the random poems you get from then on.
+Each poem ends with a small ornament, as in printed books. Below the tabs you can choose the type: flourishes, leaves, flowers, a mix, or none. Every poem gets a variant of its own. Your choice applies to your favorites at once, and to the books you make and the random poems you get from then on.
 
 FIX A BOOK YOU HAVE
 The Poetry Formatter website takes the poems out of an EPUB, sets them anew and gives you a new EPUB to download: https://simson.io/poetry.crosspoint-plugin/formatter/

@@ -167,9 +167,9 @@ CrossPoint.registerPlugin(async (container, api) => {
   });
   await load('cover.js', 'poetryCover');
   const { CHOICES } = await load('ornament.js', 'poetryOrnament');
-  const { typeset, tidy, fileName, stanzas, unzip } = await load('epub.js', 'PoetryEpub');
+  const { typeset, tidy, fileName, stanzas, unzip, DEFAULTS } = await load('epub.js', 'PoetryEpub');
   const { createLibrary } = await load('library.js', 'PoetryLibrary');
-  const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile });
+  const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile, ornament: DEFAULTS.ornaments });
 
   // ---- PoetryDB -----------------------------------------------------------------
 

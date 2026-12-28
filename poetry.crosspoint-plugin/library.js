@@ -15,7 +15,7 @@
   const MARKS = '/.crosspoint/bookmarks';
   const MARKS_LIMIT = 48000;   // the reader loads no more than 50,000 bytes of bookmarks
 
-  function createLibrary({ typeset, unzip, tidy, writeFile }) {
+  function createLibrary({ typeset, unzip, tidy, writeFile, ornament }) {
     // The same poem has the same id in every book: only its letters count.
     function idOf(p) {
       const letters = `${tidy(p.title)}|${tidy(p.author)}|${p.lines.join('')}`.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}|]/gu, '');
@@ -100,7 +100,7 @@
 
     let lib;
     const empty = () => ({ poems: {}, books: {}, seen: [], favorites: '' });
-    const ornaments = () => (lib && lib.ornaments) || 'none';   // which kind ends each poem
+    const ornaments = () => (lib && lib.ornaments) || ornament;   // which kind ends each poem
     const save = () => put(LIBRARY, JSON.stringify(lib), true);
 
     function setFavorite(poem, on) {

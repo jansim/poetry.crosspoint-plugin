@@ -1,6 +1,6 @@
 // Draws a small ornament to end a poem with, after those of printed books: flourishes
-// of a pen, vines, printers' flowers and swelled rules. Each poem gets one of its own,
-// and always the same one. Like the cover it is a PNG in pure black and white; the
+// of a pen, vines and printers' flowers. Each poem gets a variant of its own, at random
+// but always the same one. Like the cover it is a PNG in pure black and white; the
 // reader shows it in the middle of the line, pixel by pixel.
 (function (root) {
   'use strict';
@@ -84,14 +84,6 @@
       pen.leaf(late.x, late.y, late.angle - up * 0.9, 9, 2, up * 0.06);
       pick(() => pen.flower(end.x + 6, end.y - up * 2, 6.5, 5), () => pen.flower(end.x + 6, end.y - up * 2, 6.5, 6))();
     },
-    rules(pen, random, pick) {
-      const long = 48 + random(16), start = 14;
-      const rule = (y, thick) => pen.stroke({ x: start, y, angle: 0, length: long, bend: [0, 0], width: t => 0.9 + thick * Math.sin(Math.PI * t ** 0.7) ** 2 });
-      pick(() => rule(0, 2.4), () => rule(0, 3.6), () => { rule(0, 2.4); pen.lozenge(start + long * 0.37, 0, 5, 5); })();
-      const end = start + long + 4;
-      pick(() => pen.dot(end, 0, 1.4), () => pen.lozenge(end + 1, 0, 3.5, 3.5), () => {})();
-      pick(() => pen.flower(0, 0, 9, 6), () => pen.flower(0, 0, 9, 8), () => pen.lozenge(0, 0, 8, 11))();
-    },
   };
 
   // The ornament as rows of pixels, true for black.
@@ -148,6 +140,6 @@
   }
 
   // What can be chosen, with labels for a list.
-  drawOrnament.CHOICES = { none: 'None', flourishes: 'Flourishes', leaves: 'Leaves', flowers: 'Flowers', rules: 'Rules', mixed: 'A mix of these' };
+  drawOrnament.CHOICES = { none: 'None', flourishes: 'Flourishes', leaves: 'Leaves', flowers: 'Flowers', mixed: 'A mix of these' };
   root.poetryOrnament = drawOrnament;
 })(self);
