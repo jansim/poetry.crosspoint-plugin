@@ -54,8 +54,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 button.main { width: 100%; margin-top: 16px; padding: 13px; border-color: var(--main); background: var(--main); color: var(--on-main); font-weight: 600; }
 
+.covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; }
+.covers label { position: relative; cursor: pointer; text-align: center; font-size: 0.9rem; color: var(--muted); }
+.covers input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.covers img { display: block; width: 100%; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.covers input:checked + img { outline: 3px solid var(--fg); outline-offset: 2px; }
+.covers input:focus-visible + img { box-shadow: 0 0 0 8px var(--line); }
+.covers input:checked ~ span { color: var(--fg); font-weight: 600; }
+
 aside { position: sticky; top: 20px; }
-/* the screen of a reader, 3:5 */
+/* the screen of a reader; app.js sets its shape */
 .screen { aspect-ratio: 3 / 5; max-height: calc(100vh - 270px); min-height: 300px; width: 100%; overflow: auto; border: 10px solid #2a2c33; border-radius: 14px; background: #eeede6; color: #111; color-scheme: light; }
 .screen iframe { display: block; width: 100%; height: 100%; border: 0; }
 .screen img { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }

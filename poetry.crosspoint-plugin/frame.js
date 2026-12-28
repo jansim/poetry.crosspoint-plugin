@@ -163,11 +163,12 @@
   };
 
   // The ornaments as rows of pixels, true for black, and the space they leave for the
-  // title: y is its middle. random(n) gives 0 to n - 1.
-  function drawFrame(kind, random) {
+  // title: y is its middle. They are designed for 480 x 800 and stretched a little for other
+  // screens. random(n) gives 0 to n - 1.
+  function drawFrame(kind, random, [width, height]) {
     const pen = root.poetryOrnament.createPen();
     KINDS[kind](pen, createTools(pen), random, (...choices) => choices[random(choices.length)]);
-    return root.poetryOrnament.ink(pen.dots, WIDTH, HEIGHT);
+    return root.poetryOrnament.ink(pen.dots, width, height, height / HEIGHT, 0, width / WIDTH * HEIGHT / height);
   }
   drawFrame.TITLE = {
     flourishes: { y: MIDDLE, width: 296, lines: 3, size: 46 },

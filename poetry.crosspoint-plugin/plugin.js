@@ -128,7 +128,7 @@ CrossPoint.registerPlugin(async (container, api) => {
           </div>
         </div>
         <p class="poetry-msg" data-id="status" role="status"></p>
-        <p>Have an EPUB of poems that looks bad on the reader? The <a href="${FORMATTER}" target="_blank" rel="noopener">Poetry Formatter</a> website sets it anew.</p>
+        <p>Have an EPUB of poems that looks bad on the reader? The <a data-id="formatter" href="${FORMATTER}" target="_blank" rel="noopener">Poetry Formatter</a> website sets it anew.</p>
       </div>
 
       <label for="poetry-ornaments">Small ornament after each poem</label>
@@ -175,12 +175,17 @@ CrossPoint.registerPlugin(async (container, api) => {
     s.onerror = () => reject(new Error(`could not load ${file}`));
     document.body.appendChild(s);
   });
-  const { CHOICES: COVERS } = await load('cover.js', 'poetryCover');
+  const { CHOICES: COVERS, READERS, findReader } = await load('cover.js', 'poetryCover');
   await load('frame.js', 'poetryFrame');
   const { CHOICES } = await load('ornament.js', 'poetryOrnament');
   const { typeset, tidy, fileName, stanzas, unzip, DEFAULTS, PROSE } = await load('epub.js', 'PoetryEpub');
   const { createLibrary } = await load('library.js', 'PoetryLibrary');
-  const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile, ornament: DEFAULTS.ornaments, PROSE });
+  // Covers are drawn for the screen of this reader, and the formatter is told which one it is.
+  let reader;
+  try { reader = findReader((await (await fetch('/api/status')).json()).device); } catch (e) { /* as for most readers */ }
+  const { screen } = reader ? READERS[reader] : DEFAULTS;
+  if (reader) $('formatter').href = `${FORMATTER}?reader=${reader}`;
+  const library = createLibrary({ typeset, unzip, tidy, writeFile: api.writeFile, ornament: DEFAULTS.ornaments, screen, PROSE });
 
   // ---- PoetryDB -----------------------------------------------------------------
 
@@ -359,7 +364,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   }
   const bookTitle = () => $('book-title').value.trim() || (book.length === 1 ? book[0].title : 'Poems');
   const makeBook = () => typeset({
-    title: bookTitle(), poems: book, options: { ornaments: library.ornaments, cover: $('covers').querySelector('input:checked').value },
+    title: bookTitle(), poems: book, options: { ornaments: library.ornaments, cover: $('covers').querySelector('input:checked').value, screen },
   });
 
   let covering = 0;   // only the latest call may draw

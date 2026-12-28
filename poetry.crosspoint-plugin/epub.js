@@ -28,7 +28,8 @@
   //   poets    whether each poem names its poet
   //   ornaments  which kind ends each poem, of those in ornament.js, or 'none'
   //   cover    what is on the cover, of the choices in cover.js
-  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes', cover: 'moon' };
+  //   screen   width and height of the reader's screen, for the cover
+  const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes', cover: 'moon', screen: [480, 800] };
   const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
@@ -187,7 +188,8 @@ ${body}</body>
   // PNG, and a function that draws it for another choice of cover. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
-  // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from import.js.
+  // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from
+  // import.js, and the picture by way of picture.js.
   function typeset({ title, poems, end = '', options, source, picture }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
@@ -264,7 +266,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 </ncx>
 `;
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
-    const coverAs = (design) => root.poetryCover({ title: name, author, seed: hash, date: now, design }, crc32);
+    const coverAs = (design) => root.poetryCover({ title: name, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
     const cover = picture ? picture.data : coverAs(chosen.cover);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],
@@ -295,5 +297,5 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
     return (s.replace(/[. ]+$/, '') || 'Poems') + '.epub';
   }
 
-  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, DEFAULTS, PROSE };
+  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, crc32, DEFAULTS, PROSE };
 })(self);

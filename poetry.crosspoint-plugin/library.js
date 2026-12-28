@@ -15,7 +15,7 @@
   const MARKS = '/.crosspoint/bookmarks';
   const MARKS_LIMIT = 48000;   // the reader loads no more than 50,000 bytes of bookmarks
 
-  function createLibrary({ typeset, unzip, tidy, writeFile, ornament, PROSE }) {
+  function createLibrary({ typeset, unzip, tidy, writeFile, ornament, screen, PROSE }) {
     // The same poem has the same id in every book: only its letters count.
     function idOf(p) {
       const letters = `${tidy(p.title)}|${tidy(p.author)}|${p.lines.join('')}`.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}|]/gu, '');
@@ -152,7 +152,7 @@
       if (!poems.length) {
         await remove(`${FOLDER}/${FAVORITES}`);
       } else {
-        const { bytes, docs } = typeset({ title: 'Favorite Poems', poems, options: { ornaments: ornaments() } });
+        const { bytes, docs } = typeset({ title: 'Favorite Poems', poems, options: { ornaments: ornaments(), screen } });
         await put(FAVORITES, bytes, true);
         const total = docs.reduce((n, d) => n + d.size, 0), bookmarks = [];
         let before = 0;
@@ -190,7 +190,7 @@
       for (const [id, p] of spare) if (picked.size < count && !picked.has(id)) picked.set(id, p);
       if (!picked.size) throw new Error('no poems of this length found');
       const { bytes } = typeset({
-        title: 'Random Poems', poems: [...picked.values()], options: { ornaments: ornaments() },
+        title: 'Random Poems', poems: [...picked.values()], options: { ornaments: ornaments(), screen },
         end: 'That was the last one. For new poems, open File Transfer and press Get new poems in the Poetry card of the Plugins page. Poems you bookmarked move to Favorite Poems.',
       });
       await forget(RANDOM);

@@ -87,13 +87,14 @@
   };
 
   // The dots and their mirror image as rows of pixels, true for black. x = 0 is in the middle
-  // of the picture, and y = 0 at top; both are in pixels after they are multiplied by scale.
-  function ink(dots, wide, high, scale = 1, top = 0) {
+  // of the picture, and y = 0 at top; both are in pixels after they are multiplied by scale,
+  // and x by stretch too, which leaves the lines as thick as they are.
+  function ink(dots, wide, high, scale = 1, top = 0, stretch = 1) {
     const width = wide * FINE, height = high * FINE, fine = new Uint8Array(width * height);
     for (const { x, y, r, white } of dots) {
       const cy = (top + y * scale) * FINE, R = r * scale * FINE;
       for (const side of [-1, 1]) {
-        const cx = width / 2 + side * x * scale * FINE;
+        const cx = width / 2 + side * x * scale * stretch * FINE;
         for (let j = Math.max(0, Math.floor(cy - R)); j < Math.min(height, cy + R); j++) {
           const half = Math.sqrt(R * R - (j + 0.5 - cy) ** 2);   // NaN beyond the dot, which fills nothing
           const from = Math.max(0, Math.ceil(cx - half - 0.5)), to = Math.min(width, Math.floor(cx + half - 0.5) + 1);
