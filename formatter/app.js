@@ -82,7 +82,7 @@
       input.checked = value === cover;
       img.style.aspectRatio = `${width} / ${height}`;
     }
-    const { cover: _, ...rest } = look(), now = JSON.stringify([book.id, bookTitle(), $('author').value, rest, chosen().map(p => [p.at, p.title, p.keep])]);
+    const { cover: _, ...rest } = look(), now = JSON.stringify([book.id, bookTitle(), $('subtitle').value, $('author').value, rest, chosen().map(p => [p.at, p.title, p.keep])]);
     if (now === covered || !chosen().length) return;
     covered = now;
     const mine = ++covering, pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -111,7 +111,7 @@
   const chosen = () => pieces.filter(p => p.on);
   const poemOf = (p) => ({ title: p.title, author: $('author').value.trim(), lines: p.lines, original: p.keep ? p.original : undefined });
   const bookTitle = () => $('title').value.trim() || (chosen().length === 1 ? chosen()[0].title : 'Poems');
-  const make = () => typeset({ title: bookTitle(), poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('author').value.trim()), picture: cover === ORIGINAL ? original : undefined });
+  const make = () => typeset({ title: bookTitle(), subtitle: $('subtitle').value, poems: chosen().map(poemOf), options: look(), source: book.metadata(bookTitle(), $('subtitle').value.trim(), $('author').value.trim()), picture: cover === ORIGINAL ? original : undefined });
 
   // ---- preview ------------------------------------------------------------------------
 
@@ -265,7 +265,7 @@
   for (const [id, on] of [['all', true], ['none', false]]) {
     $(id).onclick = () => { for (const p of pieces) { p.on = on; p.update(); } show(true); };
   }
-  $('title').oninput = $('author').oninput = () => show(true);
+  $('title').oninput = $('subtitle').oninput = $('author').oninput = () => show(true);
   for (const id of [...NUMBERS, ...CHECKS, ...Object.keys(LISTS)]) {
     $(id).onchange = async () => {
       saveLook();
@@ -289,6 +289,7 @@
       urls.clear();
       $('mode').replaceChildren(...Object.entries(MODES).map(([value, label]) => new Option(label, value)));
       $('title').value = book.title;
+      $('subtitle').value = book.subtitle;
       $('author').value = book.author;
       $('drop').classList.add('small');
       $('drop-title').textContent = `${file.name} · choose another`;

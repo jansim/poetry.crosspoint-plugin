@@ -41,6 +41,7 @@ p.end { margin-bottom: ${stanzas}em; }
 p.part { font-variant: small-caps; margin: 0.3em 0 0.1em 0; }
 h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; padding-left: 0; text-indent: 0; }
 h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; padding-left: 0; text-indent: 0; }
+h1.subtitle { text-align: center; font-size: 1em; font-weight: normal; margin: 0 0 0.4em 0; padding-left: 0; text-indent: 0; }
 p.how { font-size: 0.88em; margin-top: 0.8em; padding-left: 0; text-indent: 0; }
 ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; margin: 0.8em 0 0 0; }\n'}`;
 
@@ -183,18 +184,18 @@ ${body}</body>
 
   // ---- the book ---------------------------------------------------------------
 
-  // {title, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
+  // {title, subtitle, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
   // an NCX), its spine, as [{file, size, poem}] where poem is an index of poems, its cover, a
   // PNG, and a function that draws it for another choice of cover. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
   // metadata, and `picture` ({ending, data, type}) the drawn cover; all come from
   // import.js, and the picture by way of picture.js.
-  function typeset({ title, poems, end = '', options, source, picture }) {
+  function typeset({ title, subtitle, poems, end = '', options, source, picture }) {
     const chosen = { ...DEFAULTS, ...options };
     if (!poems.length) throw new Error('no poems');
     const now = new Date();
-    const name = tidy(title) || 'Poems';
+    const name = tidy(title) || 'Poems', under = tidy(subtitle);   // on the cover and the title page
     const poets = [...new Set(poems.map(p => tidy(p.author)).filter(Boolean))];
     const creator = poets.length === 1 ? poets[0] : 'Various poets';
     const author = poets.length === 1 && !name.includes(creator) ? creator : '';   // on the cover
@@ -212,7 +213,8 @@ ${body}</body>
     const extra = new Map([...ornaments, ...poems.flatMap(p => p.original?.files || [])].map(f => [f.name, f]));
     const docs = [];
     if (poems.length > 1) {   // a single poem opens on the poem itself
-      const cover = `<h1 class="book">${escapeXml(name)}</h1>\n<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
+      // all headings, as the reader's alignment setting overrules that of paragraphs
+      const cover = `<h1 class="book">${escapeXml(name)}</h1>\n${under ? `<h1 class="subtitle">${escapeXml(under)}</h1>\n` : ''}<h1 class="poets">${escapeXml(poets.length <= 4 ? poets.join(', ') : creator)}</h1>\n`;
       docs.push({ file: 'title.xhtml', title: name, body: cover });
     }
     docs.push(...chapters);
@@ -266,7 +268,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
 </ncx>
 `;
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css)]);
-    const coverAs = (design) => root.poetryCover({ title: name, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
+    const coverAs = (design) => root.poetryCover({ title: name, subtitle: under, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
     const cover = picture ? picture.data : coverAs(chosen.cover);
     const bytes = zip([
       ['mimetype', 'application/epub+zip'],

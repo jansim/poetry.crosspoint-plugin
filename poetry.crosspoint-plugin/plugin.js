@@ -122,6 +122,8 @@ CrossPoint.registerPlugin(async (container, api) => {
           </div>
           <label for="poetry-book-title">Book title</label>
           <input id="poetry-book-title" data-id="book-title" placeholder="Poems">
+          <label for="poetry-book-subtitle">Subtitle</label>
+          <input id="poetry-book-subtitle" data-id="book-subtitle" placeholder="Optional">
           <fieldset class="covers" data-id="covers"><legend>Cover</legend></fieldset>
           <div class="bar">
             <button class="action-btn" type="button" data-id="save">Save to the reader</button>
@@ -364,7 +366,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   }
   const bookTitle = () => $('book-title').value.trim() || (book.length === 1 ? book[0].title : 'Poems');
   const makeBook = () => typeset({
-    title: bookTitle(), poems: book, options: { ornaments: library.ornaments, cover: $('covers').querySelector('input:checked').value, screen },
+    title: bookTitle(), subtitle: $('book-subtitle').value, poems: book, options: { ornaments: library.ornaments, cover: $('covers').querySelector('input:checked').value, screen },
   });
 
   let covering = 0;   // only the latest call may draw
@@ -381,7 +383,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       if (old) URL.revokeObjectURL(old);
     }
   }
-  $('book-title').oninput = showCovers;
+  $('book-title').oninput = $('book-subtitle').oninput = showCovers;
 
   function showResults() {
     $('found').replaceChildren(...results.slice(0, MAX_ROWS).map(p => row(p, `${p.linecount} lines`, 'Add', async (b) => {

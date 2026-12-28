@@ -359,8 +359,9 @@
 
   // ---- what is kept of the book ---------------------------------------------------------
 
-  // The metadata as it was, for epub.js, except for the title and poet if they were changed.
-  function keepMetadata(opf, title, author) {
+  // The metadata as it was, for epub.js, except for the title, subtitle and poet if they were
+  // changed. A subtitle is not added, as readers may take it for the title.
+  function keepMetadata(opf, title, subtitle, author) {
     const root = opf.documentElement, old = all(opf, 'metadata')[0];
     if (!old) return undefined;
     const DC = 'http://purl.org/dc/elements/1.1/', OPF = 'http://www.idpf.org/2007/opf';
@@ -381,6 +382,9 @@
       if (e) { e.textContent = text; e.removeAttributeNS(OPF, 'file-as'); } else if (text) add(name, text);
       for (const m of all(meta, 'meta')) if (m.getAttribute('name') === `calibre:${name === 'title' ? 'title' : 'author'}_sort`) m.remove();
     }
+    const second = findSubtitle(meta);
+    if (second && !subtitle) second.remove();
+    else if (second && clean(second.textContent) !== subtitle) second.textContent = subtitle;
     // what is about files or a page layout that the new book does not have
     for (const m of all(meta, 'meta')) {
       const property = m.getAttribute('property') || '';
@@ -410,6 +414,12 @@
         return new XMLSerializer().serializeToString(meta).replace(/<(\/?)opf:/g, '<$1');   // the default namespace, and what readers expect
       },
     };
+  }
+
+  // The title that the metadata marks as the subtitle, if there is one.
+  function findSubtitle(metadata) {
+    const mark = all(metadata, 'meta').find(m => m.getAttribute('property') === 'title-type' && clean(m.textContent) === 'subtitle');
+    return mark && all(metadata, 'title').find(t => t.id && mark.getAttribute('refines') === '#' + t.id);
   }
 
   // The book's own cover, as {ending, data, type}, or null if it has none.
@@ -567,14 +577,14 @@
   }
 
   // The poems of an EPUB (an ArrayBuffer). split(mode) divides it again, keep(place) gives a
-  // chapter as it was, metadata(title, poet) the book's, and picture is its cover; all are for epub.js.
+  // chapter as it was, metadata(title, subtitle, poet) the book's, and picture is its cover; all are for epub.js.
   async function readEpub(buffer, onProgress) {
     const book = await openBook(buffer), found = await layOut(book, onProgress);
     // the poet's name below each title is not a line of the poem: epub.js adds it again
     const isPoet = (l) => !!book.author && same(l.text.replace(/^by\s+/i, ''), book.author) && !(l.heading || l.toc || l.hr || l.pageBreak || l.file);
     const lines = found.filter(l => !isPoet(l));
     return {
-      title: book.title, author: book.author, picture: await findCover(book), keep: createKeeper(book), metadata: (title, author) => keepMetadata(book.opf, title, author),
+      title: book.title, subtitle: clean(findSubtitle(book.opf)?.textContent || ''), author: book.author, picture: await findCover(book), keep: createKeeper(book), metadata: (title, subtitle, author) => keepMetadata(book.opf, title, subtitle, author),
       split: (mode) => split(lines, mode).map(p => ({ ...p, author: book.author })),
     };
   }
