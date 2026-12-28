@@ -15,7 +15,7 @@
   const MARKS = '/.crosspoint/bookmarks';
   const MARKS_LIMIT = 48000;   // the reader loads no more than 50,000 bytes of bookmarks
 
-  function createLibrary({ typeset, unzip, tidy, writeFile, ornament }) {
+  function createLibrary({ typeset, unzip, tidy, writeFile, ornament, PROSE }) {
     // The same poem has the same id in every book: only its letters count.
     function idOf(p) {
       const letters = `${tidy(p.title)}|${tidy(p.author)}|${p.lines.join('')}`.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}|]/gu, '');
@@ -87,10 +87,10 @@
         if (e.localName === 'h1') title = e.textContent;
         else if (kind.includes('poet')) author = e.textContent;
         else if (kind.includes('part')) lines.push(...(lines.length ? [''] : []), e.textContent);
-        else if (kind.includes('line')) {
+        else if (kind.includes('line') || kind.includes('prose')) {
           if (!e.previousElementSibling && lines.length) lines.push('');
           const indent = +(kind.find(k => /^i\d+$/.test(k)) || 'i0').slice(1);
-          lines.push(' '.repeat(indent) + [...e.childNodes].map(n => (n.localName === 'i' ? `_${n.textContent}_` : n.textContent)).join(''));
+          lines.push((kind.includes('prose') ? PROSE : ' '.repeat(indent)) + [...e.childNodes].map(n => (n.localName === 'i' ? `_${n.textContent}_` : n.textContent)).join(''));
         }
       }
       return { title, author, lines };

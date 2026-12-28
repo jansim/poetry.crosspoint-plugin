@@ -3,7 +3,7 @@
 // where the lines end up rather than from the markup, which differs in every book.
 (function (root) {
   'use strict';
-  const { unzip } = root.PoetryEpub;
+  const { unzip, PROSE } = root.PoetryEpub;
 
   // ---- the EPUB's files -----------------------------------------------------------
 
@@ -329,13 +329,19 @@
       : l.x - (stanzaBlocks && l.first ? l.textIndent : 0)));
     const edge = Math.min(...left.filter(x => x !== null));
     const mostlyItalic = lines.filter(l => l.italic).length > lines.length / 2;
+    // Paragraphs of a prose poem, which are no lines of verse. Very long lines of verse
+    // (Ginsberg) are told from them by the hanging indent that books give those.
+    const long = lines.filter(l => l.text.length > 200 && l.textIndent >= 0 && l.x !== null);
+    const isProse = (l) => long.includes(l) || (long.length > 0 && l.textIndent >= 0 && l.x !== null &&
+      (l.text.length > 80 || (l.textIndent > 0 && l.textIndent === long[0].textIndent)));
     const out = [];
     lines.forEach((l, i) => {
       const before = lines[i - 1];
       const stanza = i && (l.gap === null ? /[.!?\u2026]["'\u201d\u2019)]*$/.test(before.text) : isWide(l, normal));
       if (stanza || (i && (l.section || before.section))) out.push('');
       const indent = left[i] === null ? 0 : Math.round((left[i] - edge) / (l.size * 0.25));
-      out.push(' '.repeat(Math.min(indent, 40)) + (mostlyItalic ? l.text : l.marked));
+      const text = mostlyItalic ? l.text : l.marked;
+      out.push(isProse(l) ? PROSE + text : ' '.repeat(Math.min(indent, 40)) + text);
     });
 
     let title = nameOf({ titles, toc });

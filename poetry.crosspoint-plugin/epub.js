@@ -8,9 +8,14 @@
   //   margins. The negative indent also turns off the reader's first-line indent.
   // - All but a stanza's last line end in <br/> inside the <p>. It adds no line
   //   there, but stops the reader's "extra paragraph spacing" between lines.
+  // - In a poem with indents of its own a line continues further in than those (.deep),
+  //   or what runs over would look like one more indented line.
   // - A margin or padding is capped at 2em each, hence the split below.
+  // - A paragraph of prose is an ordinary <p>, set as the reader sets other books.
   // - Each poem is its own file: it starts on a new page and is a chapter.
   const MAX_INDENT = 12;   // spaces, of 0.25em each
+  const PROSE = '\u2029';  // no letter and not shown, so it does not matter elsewhere
+  const STEP = 4;          // what a poem's smallest indent is reduced to, if it is wider
   const HANG = 1;
   const indentCss = Array.from({ length: MAX_INDENT - 1 }, (_, i) => {
     const em = (i + 2) * 0.25, margin = Math.min(em, 2);
@@ -23,14 +28,17 @@
   //   poets    whether each poem names its poet
   //   ornaments  which kind ends each poem, of those in ornament.js, or 'none'
   const DEFAULTS = { size: 0.88, stanzas: 0.3, indents: true, poets: true, ornaments: 'flourishes' };
-  const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; }
+  const styleSheet = ({ size, stanzas, ornaments }) => `h1 { text-align: left; font-size: 1.2em; margin: 0.5em 0 0.2em 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p { text-align: left; margin: 0; padding-left: ${HANG}em; text-indent: -${HANG}em; }
 p.poet { font-style: italic; margin-bottom: 0.6em; }
 p.line { font-size: ${size}em; }
+div.deep { padding-left: ${HANG}em; }
+.deep p.line { text-indent: -${2 * HANG}em; }
+p.prose { font-size: ${size}em; text-align: justify; padding-left: 0; text-indent: 1em; }
 p.end { margin-bottom: ${stanzas}em; }
 p.part { font-variant: small-caps; margin: 0.3em 0 0.1em 0; }
-h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; }
-h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; }
+h1.book { text-align: center; font-size: 1.6em; margin: 4em 0 1em 0; padding-left: 0; text-indent: 0; }
+h1.poets { text-align: center; font-size: 1em; font-style: italic; margin: 0; padding-left: 0; text-indent: 0; }
 p.how { font-size: 0.88em; margin-top: 0.8em; padding-left: 0; text-indent: 0; }
 ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; margin: 0.8em 0 0 0; }\n'}`;
 
@@ -43,20 +51,25 @@ ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; ma
   const tidy = (s) => dashes(String(s || '')).replace(/\s+/g, ' ').trim();
 
   // Lines (or text) to stanzas of {indent, text}: blank lines separate stanzas,
-  // tabs count as 4 spaces, and an indent the whole poem shares is dropped.
+  // tabs count as 4 spaces, and an indent the whole poem shares is dropped. A line that
+  // starts with PROSE is a paragraph, not a line of verse.
   function stanzas(source) {
     const lines = (Array.isArray(source) ? source : String(source).split(/\r\n?|\n/))
       .map(l => String(l).replace(/\t/g, '    ').replace(/\u00a0/g, ' ').trimEnd());
-    const shared = Math.min(...lines.filter(Boolean).map(l => l.search(/\S/)));
+    const isProse = lines.map(l => l.startsWith(PROSE));
+    const shared = Math.min(...lines.filter((l, i) => l && !isProse[i]).map(l => l.search(/\S/)));
     const out = [];
     let open = null;
-    for (const line of lines) {
+    for (const [i, line] of lines.entries()) {
       if (!line) { open = null; continue; }
       if (!open) out.push(open = []);
-      const indent = line.search(/\S/) - shared;
+      const indent = isProse[i] ? 0 : line.search(/\S/) - shared;
       // a single space is a slip in the source, not an indent
-      open.push({ indent: indent < 2 ? 0 : Math.min(indent, MAX_INDENT), text: dashes(line.trim()).replace(/ {2,}/g, ' ') });
+      open.push({ indent: indent < 2 ? 0 : indent, text: dashes(line.trim()).replace(/ {2,}/g, ' '), prose: isProse[i] });
     }
+    // Books set for wide pages indent far. In proportion, so that the shape stays.
+    const smallest = Math.min(...out.flat().map(l => l.indent).filter(Boolean)), scale = Math.min(1, STEP / smallest);
+    for (const l of out.flat()) l.indent = Math.min(Math.round(l.indent * scale), MAX_INDENT);
     return out;
   }
 
@@ -64,6 +77,7 @@ ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; ma
   const inline = (text) => escapeXml(text).replace(/(^|[^\w])_([^_]+)_(?!\w)/g, '$1<i>$2</i>');
   const verseLine = (l, i, all) => {
     const last = i === all.length - 1;
+    if (l.prose) return `<p class="prose${last ? ' end' : ''}">${inline(l.text)}</p>\n`;
     return `<p class="line${last ? ' end' : ''}${l.indent ? ' i' + l.indent : ''}">${inline(l.text)}${last ? '' : '<br/>'}</p>\n`;
   };
   const isPart = (l) => /^(?:[IVXLC]+|\d{1,3})\.?$/.test(l.text);
@@ -72,12 +86,13 @@ ${indentCss}${ornaments === 'none' ? '' : 'div.ornament { text-align: center; ma
   function poemBody(poem, { indents, poets }, picture) {
     let html = `<h1>${escapeXml(tidy(poem.title))}</h1>\n`;
     if (poets && tidy(poem.author)) html += `<p class="poet">${escapeXml(tidy(poem.author))}</p>\n`;
-    for (let s of stanzas(poem.lines)) {
+    const all = stanzas(poem.lines), deep = indents && all.flat().some(l => l.indent) ? ' deep' : '';
+    for (let s of all) {
       if (isPart(s[0])) {   // a section number, on its own or on top of its stanza
         html += `<p class="part">${escapeXml(s[0].text)}</p>\n`;
         s = s.slice(1);
       }
-      if (s.length) html += `<div class="stanza">\n${s.map(l => (indents ? l : { ...l, indent: 0 })).map(verseLine).join('')}</div>\n`;
+      if (s.length) html += `<div class="stanza${s.every(l => l.prose) ? '' : deep}">\n${s.map(l => (indents ? l : { ...l, indent: 0 })).map(verseLine).join('')}</div>\n`;
     }
     // no text for it: the reader would print that if its pictures are turned off
     if (picture) html += `<div class="ornament"><img src="${picture}" alt=""/></div>\n`;
@@ -278,5 +293,5 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
     return (s.replace(/[. ]+$/, '') || 'Poems') + '.epub';
   }
 
-  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, DEFAULTS };
+  root.PoetryEpub = { typeset, preview, tidy, stanzas, fileName, unzip, DEFAULTS, PROSE };
 })(self);
