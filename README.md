@@ -9,11 +9,12 @@ verse: every line break, indent and stanza is kept, and each poem starts on its 
   [PoetryDB](https://poetrydb.org). One button swaps them for new ones.
 * **Favorites:** bookmark a poem while reading, and it stays on the reader.
 * **Books:** makes an EPUB from poems you search for or paste, in order or shuffled.
-* **Covers:** choose between the night sky, with the moon as it was when the book was made, and flourishes, leaves or flowers that match the ornaments.
+* **Covers:** with a subtitle if you like. Choose between the night sky, with the moon as it was when the book was made, and flourishes, leaves or flowers that match the ornaments.
 
 ![Covers with flourishes, leaves and flowers](docs/ornamental-covers.png)
+![Covers with a subtitle](docs/subtitle.png)
 
-* **Ornaments:** each poem ends with a small one of its own, as in printed books: flourishes, leaves or flowers. You can also turn them off.
+* **Ornaments:** each poem ends with a small one of its own, as in printed books: flourishes, leaves or flowers. You can also turn them off, or let poems share a few to keep the book small.
 
 ![Poems ending in a flourish, leaves and flowers](docs/ornaments.png)
 

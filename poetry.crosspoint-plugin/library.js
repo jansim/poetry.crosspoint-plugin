@@ -81,7 +81,7 @@
     // The poem of a page that epub.js wrote.
     function readPoem(page) {
       const lines = [];
-      let title = '', author = '';
+      let title = '', author = page.querySelector('meta[name="author"]')?.getAttribute('content') || '';
       for (const e of page.querySelectorAll('h1, p')) {
         const kind = (e.getAttribute('class') || '').split(' ');
         if (e.localName === 'h1') title = e.textContent;
@@ -101,6 +101,8 @@
     let lib;
     const empty = () => ({ poems: {}, books: {}, seen: [], favorites: '' });
     const ornaments = () => (lib && lib.ornaments) || ornament;   // which kind ends each poem
+    const variants = () => (lib && lib.variants) || 0;            // and how many different ones, 0 for any number
+    const look = () => ({ ornaments: ornaments(), variants: variants(), screen });
     const save = () => put(LIBRARY, JSON.stringify(lib), true);
 
     function setFavorite(poem, on) {
@@ -144,7 +146,7 @@
     // Makes the favorites book and its bookmarks agree with the library. Each
     // favorite is bookmarked in it, so taking the bookmark off is a way to drop it.
     async function writeFavorites() {
-      const poems = Object.values(lib.poems).sort((a, b) => a.since - b.since), wanted = poems.map(idOf).join() + (ornaments() === 'none' ? '' : ` ${ornaments()}`);
+      const poems = Object.values(lib.poems).sort((a, b) => a.since - b.since), wanted = poems.map(idOf).join() + (ornaments() === 'none' ? '' : ` ${ornaments()}${variants() ? ` ${variants()}` : ''}`);
       if (lib.favorites === wanted) return;
       lib.favorites = '';   // until all of it is written
       await forget(FAVORITES);
@@ -152,7 +154,7 @@
       if (!poems.length) {
         await remove(`${FOLDER}/${FAVORITES}`);
       } else {
-        const { bytes, docs } = typeset({ title: 'Favorite Poems', poems, options: { ornaments: ornaments(), screen } });
+        const { bytes, docs } = typeset({ title: 'Favorite Poems', poems, options: look() });
         await put(FAVORITES, bytes, true);
         const total = docs.reduce((n, d) => n + d.size, 0), bookmarks = [];
         let before = 0;
@@ -190,7 +192,7 @@
       for (const [id, p] of spare) if (picked.size < count && !picked.has(id)) picked.set(id, p);
       if (!picked.size) throw new Error('no poems of this length found');
       const { bytes } = typeset({
-        title: 'Random Poems', poems: [...picked.values()], options: { ornaments: ornaments(), screen },
+        title: 'Random Poems', poems: [...picked.values()], options: look(),
         end: 'That was the last one. For new poems, open File Transfer and press Get new poems in the Poetry card of the Plugins page. Poems you bookmarked move to Favorite Poems.',
       });
       await forget(RANDOM);
@@ -218,7 +220,7 @@
     return {
       sync: () => run(),
       setFavorite: (poem, on) => run(async () => { setFavorite(poem, on); await save(); }),
-      setOrnaments: (kind) => run(async () => { lib.ornaments = kind; await save(); }),   // also makes the favorites again
+      setOrnaments: (kind, variants) => run(async () => { Object.assign(lib, { ornaments: kind, variants }); await save(); }),   // also makes the favorites again
       refresh: (options) => run(() => refresh(options)),
       // Saves a book; ask() decides about replacing one of the same name.
       saveBook: (name, bytes, ask) => run(async () => {
@@ -232,7 +234,7 @@
       }),
       poems: () => Object.values(lib ? lib.poems : {}),
       get settings() { return lib && lib.settings; },   // of the last refresh
-      get ornaments() { return ornaments(); },
+      get look() { return look(); },   // options for typeset
       get random() { return lib && lib.random; },
     };
   }
