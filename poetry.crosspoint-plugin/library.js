@@ -154,8 +154,8 @@
       if (!poems.length) {
         await remove(`${FOLDER}/${FAVORITES}`);
       } else {
-        const { bytes, docs } = typeset({ title: 'Favorite Poems', poems, options: look() });
-        await put(FAVORITES, bytes, true);
+        const { pack, docs } = typeset({ title: 'Favorite Poems', poems, options: look() });
+        await put(FAVORITES, await pack(), true);
         const total = docs.reduce((n, d) => n + d.size, 0), bookmarks = [];
         let before = 0;
         docs.forEach((d, i) => {
@@ -191,10 +191,11 @@
       // once everything has been shown, start again
       for (const [id, p] of spare) if (picked.size < count && !picked.has(id)) picked.set(id, p);
       if (!picked.size) throw new Error('no poems of this length found');
-      const { bytes } = typeset({
+      const { pack } = typeset({
         title: 'Random Poems', poems: [...picked.values()], options: look(),
         end: 'That was the last one. For new poems, open File Transfer and press Get new poems in the Poetry card of the Plugins page. Poems you bookmarked move to Favorite Poems.',
       });
+      const bytes = await pack();
       await forget(RANDOM);
       await put(RANDOM, bytes, true);
       lib.seen = [...lib.seen.filter(id => !picked.has(id)), ...picked.keys()];

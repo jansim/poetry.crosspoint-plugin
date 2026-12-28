@@ -114,7 +114,7 @@ ${body}</body>
 </html>
 `;
 
-  // ---- zip (stored, no compression: books are small and need no library) ------
+  // ---- zip --------------------------------------------------------------------
 
   const CRC = new Uint32Array(256).map((_, n) => {
     for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
@@ -135,7 +135,16 @@ ${body}</body>
     return root.poetryOrnament(ornaments, crc32(new TextEncoder().encode(words)), crc32);
   }
 
-  function zip(files) {
+  // Compressed by the browser, or as it is if that is no smaller or the browser is too old.
+  async function deflate(data) {
+    if (!root.CompressionStream) return data;
+    const small = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const out = new Uint8Array(await new Response(small).arrayBuffer());
+    return out.length < data.length ? out : data;
+  }
+
+  // files: [name, text or bytes]. The first is the mimetype, which has to stay uncompressed.
+  async function zip(files) {
     const enc = new TextEncoder(), local = [], central = [];
     let offset = 0, centralSize = 0;
     const record = (size, fields) => {   // fields: [offset, bytes, value]
@@ -144,12 +153,14 @@ ${body}</body>
       return b;
     };
     const DATE = 0x21;   // 1980-01-01, so the same poems give the same file
-    for (const [name, content] of files) {
-      const n = enc.encode(name), data = typeof content === 'string' ? enc.encode(content) : content, crc = crc32(data);
-      const head = record(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, 0x800], [12, 2, DATE], [14, 4, crc],
-        [18, 4, data.length], [22, 4, data.length], [26, 2, n.length]]);
-      const entry = record(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, 0x800], [14, 2, DATE], [16, 4, crc],
-        [20, 4, data.length], [24, 4, data.length], [28, 2, n.length], [42, 4, offset]]);
+    const contents = files.map(([, content]) => (typeof content === 'string' ? enc.encode(content) : content));
+    const packed = await Promise.all(contents.map((data, i) => (i ? deflate(data) : data)));
+    for (const [i, [name]] of files.entries()) {
+      const n = enc.encode(name), full = contents[i], data = packed[i], crc = crc32(full), method = data === full ? 0 : 8;
+      const head = record(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, 0x800], [8, 2, method], [12, 2, DATE], [14, 4, crc],
+        [18, 4, data.length], [22, 4, full.length], [26, 2, n.length]]);
+      const entry = record(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, 0x800], [10, 2, method], [14, 2, DATE], [16, 4, crc],
+        [20, 4, data.length], [24, 4, full.length], [28, 2, n.length], [42, 4, offset]]);
       local.push(head, n, data);
       central.push(entry, n);
       offset += head.length + n.length + data.length;
@@ -189,8 +200,8 @@ ${body}</body>
 
   // ---- the book ---------------------------------------------------------------
 
-  // {title, subtitle, poems: [{title, author, lines}]} to {bytes, docs, cover, coverAs}: an EPUB 3 (with
-  // an NCX), its spine, as [{file, size, poem}] where poem is an index of poems, its cover, a
+  // {title, subtitle, poems: [{title, author, lines}]} to {pack, docs, cover, coverAs}: a function that
+  // resolves to the bytes of an EPUB 3 (with an NCX), its spine, as [{file, size, poem}] where poem is an index of poems, its cover, a
   // PNG, and a function that draws it for another choice of cover. lines is an array of lines or one string; options are as in DEFAULTS.
   // For the formatter, a poem with `original` ({pages: [{html, css}], files: [{name, data,
   // type}]}) is put in as it is, and `source` ({version, attributes, uid, metadata}) replaces the
@@ -279,7 +290,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
     const files = docs.map(d => ['OEBPS/' + d.file, page(d.title, d.body, d.css, d.author)]);
     const coverAs = (design) => root.poetryCover({ title: name, subtitle: under, author, seed: hash, date: now, design, screen: chosen.screen }, crc32);
     const cover = picture ? picture.data : coverAs(chosen.cover);
-    const bytes = zip([
+    const pack = () => zip([
       ['mimetype', 'application/epub+zip'],
       ['META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
       ['OEBPS/content.opf', opf],
@@ -291,7 +302,7 @@ ${contents.map((d, i) => `<navPoint id="n${i}" playOrder="${i + 1}"><navLabel><t
       ...[...extra.values()].map(f => ['OEBPS/' + f.name, f.data]),
     ]);
     const size = (text) => new TextEncoder().encode(text).length;
-    return { bytes, cover, coverAs, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
+    return { pack, cover, coverAs, docs: docs.map((d, i) => ({ file: d.file, size: size(files[i][1]), poem: d.poem })) };
   }
 
   // How typeset would set one poem, as {css, html}. place is its index in the book.
