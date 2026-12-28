@@ -10,9 +10,9 @@ verse: every line break, indent and stanza is kept, and each poem starts on its 
 * **Favorites:** bookmark a poem while reading, and it stays on the reader.
 * **Books:** makes an EPUB from poems you search for or paste, in order or shuffled.
 * **Covers:** show the moon as it was when the book was made.
-* **Ornaments:** if you like, each poem ends with a small one of its own: stars, leaves or lines.
+* **Ornaments:** if you like, each poem ends with a small one of its own, as in printed books: flourishes, leaves, flowers or rules.
 
-![Poems ending in stars, leaves and lines](docs/ornaments.png)
+![Poems ending in a flourish, leaves, flowers and a rule](docs/ornaments.png)
 
 The [plugin's README](poetry.crosspoint-plugin/README.md) explains how to use it.
 
