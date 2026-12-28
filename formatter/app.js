@@ -16,15 +16,17 @@
   // ---- the look, remembered for the next visit ----------------------------------------
 
   const CHECKS = ['indents', 'poets'], NUMBERS = ['size', 'stanzas'], STORE = 'poetry-formatter';
+  $('ornaments').append(...Object.entries(poetryOrnament.CHOICES).map(([value, label]) => new Option(label, value)));
   function showLook(look) {
     for (const id of CHECKS) $(id).checked = look[id];
-    for (const id of NUMBERS) {
+    for (const id of [...NUMBERS, 'ornaments']) {
       $(id).value = String(look[id]);
       if (!$(id).value) $(id).value = String(DEFAULTS[id]);
     }
   }
   const look = () => ({
     ...Object.fromEntries(NUMBERS.map(id => [id, +$(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])),
+    ornaments: $('ornaments').value,
   });
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { /* no storage */ }
@@ -81,7 +83,7 @@
     } else if (current) {
       const { css, html } = preview(poemOf(current), look());
       // the reader adds half a line below a stanza, unless its Extra Paragraph Spacing is off
-      sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end { padding-bottom: 0.65em; }</style>${html}`;
+      sheet.innerHTML = `<style>:host { display: block; padding: 16px 14px; font: 17px/1.35 Georgia, serif; } ${css} p.end { padding-bottom: 0.65em; } .ornament img { mix-blend-mode: multiply; }</style>${html}`;
       $('screen').replaceChildren(paper);
     } else if (list.length) {
       drawn = setTimeout(() => {   // waits for a pause in typing, as it makes the whole book
@@ -197,7 +199,7 @@
     $(id).onclick = () => { for (const p of pieces) { p.on = on; p.update(); } show(true); };
   }
   $('title').oninput = $('author').oninput = () => show(true);
-  for (const id of [...NUMBERS, ...CHECKS]) {
+  for (const id of [...NUMBERS, ...CHECKS, 'ornaments']) {
     $(id).onchange = () => {
       try { localStorage.setItem(STORE, JSON.stringify(look())); } catch (e) { /* no storage */ }
       show(true);
